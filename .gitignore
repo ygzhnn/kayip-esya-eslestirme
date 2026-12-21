@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.idea/
+.vscode/
+
+# veri ve modeller yerelde kalır
+data/*
+!data/.gitkeep
+*.db
+*.pt
+*.onnx
+model-cache/

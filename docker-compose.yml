@@ -1,0 +1,22 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - model-cache:/root/.cache
+    depends_on:
+      - mailpit
+
+  # gönderilen e-postalar http://localhost:8025 adresinde görünür
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+volumes:
+  model-cache:
