@@ -4,49 +4,72 @@
 
 Üniversite, havalimanı, hastane, AVM gibi alanlarda **bulunan eşyaları** (fotoğraf + konum + tarih) kayıt altına almak ve
 eşyasını **kaybeden kişinin** fotoğraf ya da yazılı tarifle yaptığı aramayı en olası eşleşmelere göre sıralamak.
-Sisteme yeni bir bulunan eşya girildiğinde açık kayıp ilanlarıyla **otomatik** karşılaştırılır.
+Sisteme yeni bir bulunan eşya girildiğinde açık kayıp ilanlarıyla **otomatik** karşılaştırılır; güçlü bir eşleşme
+çıkarsa ilan sahibine **e-posta** gider.
 
-## 2. Modüller ve Teknolojiler
+## 2. Kararlar
+
+| Konu | Karar |
+|---|---|
+| Teslim | Ana işler **Cuma 25 Aralık 2026**'ya kadar biter; ince ayar ve sunum sonraki hafta |
+| Arayüz | Görsel olarak düzgün, sade bir web arayüzü. FastAPI + Jinja2 şablonları + Tailwind (CDN); ayrı bir frontend projesi yok |
+| Bildirim | Kayıp ilanı veren kullanıcıya, eşleşme bulunduğunda otomatik e-posta (SMTP). Geliştirmede Mailpit, gerçekte Gmail SMTP |
+| Roller | **Kullanıcı** ve **görevli** ayrı; e-posta + şifre ile giriş, oturum çerezi |
+
+### Roller ne yapar?
+
+| Kullanıcı | Görevli |
+|---|---|
+| Kayıt olur, giriş yapar | Giriş yapar (hesabı seed script'iyle açılır) |
+| Kayıp ilanı verir (fotoğraf ve/veya tarif, konum, tarih aralığı) | Bulunan eşya kaydeder (fotoğraf, kategori, konum, tarih) |
+| Kayıtlı eşyalarda fotoğraf/tarifle arama yapar | Tüm ilanları ve önerilen eşleşmeleri görür |
+| Kendi ilanlarını ve önerilen eşleşmeleri görür | Eşleşmeyi onaylar / reddeder, eşyayı "teslim edildi" yapar |
+| E-posta bildirimi alır | |
+
+## 3. Modüller ve Teknolojiler
 
 | Aşama | Açıklama | Teknolojiler |
 |---|---|---|
-| 1. Kayıt (Ingestion) | Bulunan eşya: fotoğraf, kategori, konum, tarih, not. Kayıp ilanı: fotoğraf ve/veya tarif, konum, tarih aralığı, iletişim | FastAPI, Pydantic, Pillow |
-| 2. Ön işleme | Görseli boyutlandırma, EXIF yön düzeltme, (opsiyonel) eşyayı arka plandan kırpma | OpenCV, (ops.) YOLOv8 / rembg |
+| 1. Kayıt | Bulunan eşya ve kayıp ilanı formları, görsel yükleme | FastAPI, Pydantic, Pillow |
+| 2. Ön işleme | Boyutlandırma, EXIF yön düzeltme | OpenCV / Pillow |
 | 3. Metin–görüntü embedding | Tarif ↔ fotoğraf aynı uzayda; Türkçe tarif için çok dilli model | OpenCLIP (`xlm-roberta-base-ViT-B-32`) |
-| 4. Görsel benzerlik | Fotoğraf ↔ fotoğraf ince ayrıntı benzerliği (renk, desen, çizik) | DINOv2 (`dinov2_vitb14`) |
-| 5. OCR | Eşya üzerindeki marka / yazı / etiket tespiti, temizleme | EasyOCR veya Tesseract (`tur+eng`), regex, rapidfuzz (Levenshtein) |
-| 6. Veritabanı | Kayıtlar, embedding'ler (BLOB), OCR metinleri, eşleşmeler | SQLite, SQLAlchemy |
-| 7. Arama ve skor birleştirme | Vektör benzerliği + OCR eşleşmesi + tarih/konum/kategori filtresi → tek skor | NumPy (kosinüs), ileride FAISS |
-| 8. Otomatik eşleştirme | Yeni bulunan eşya → açık ilanlarla karşılaştır, eşiği geçenleri `matches` tablosuna yaz | FastAPI BackgroundTasks |
-| 9. Arayüz | Eşya kaydı, arama, eşleşme listesi, onay/ret | Streamlit |
-| 10. Dağıtım | API + arayüz tek komutla ayağa kalkar | Docker, Docker Compose, `.env` |
-| 11. Logging & hata yönetimi | İşlem süreleri, model yükleme, hatalar | Python `logging`, try/except |
-| 12. Değerlendirme | Recall@1/5/10, MRR; ağırlık ve eşik ayarı | Kendi test seti, `scripts/evaluate.py` |
+| 4. Görsel benzerlik | Fotoğraf ↔ fotoğraf ince ayrıntı benzerliği | DINOv2 (`dinov2_vitb14`) |
+| 5. OCR | Eşya üzerindeki marka / yazı tespiti ve temizleme | EasyOCR (`tr`, `en`), regex, rapidfuzz |
+| 6. Veritabanı | Kullanıcılar, kayıtlar, embedding'ler (BLOB), OCR, eşleşmeler, bildirimler | SQLite, SQLAlchemy |
+| 7. Arama + skor | Vektör benzerliği + OCR eşleşmesi + tarih/kategori filtresi → tek skor | NumPy (kosinüs) |
+| 8. Otomatik eşleştirme | Yeni bulunan eşya → açık ilanlar; eşiği geçen eşleşme kaydedilir | FastAPI BackgroundTasks |
+| 9. Bildirim | Eşleşme olunca ilan sahibine e-posta | `smtplib`, Mailpit (geliştirme) |
+| 10. Kimlik doğrulama | Kullanıcı / görevli rolleri, oturum | Starlette SessionMiddleware, bcrypt |
+| 11. Arayüz | Giriş, ilan, arama, görevli paneli | Jinja2, Tailwind CSS |
+| 12. Dağıtım | Uygulama + e-posta sunucusu tek komutla | Docker, Docker Compose, `.env` |
+| 13. Logging | İşlem süreleri, model yükleme, hatalar | Python `logging` |
 
-## 3. Mimari
+## 4. Mimari
 
 ```mermaid
 flowchart LR
-    UI[Streamlit arayüz] -->|HTTP| API[FastAPI]
-    API --> PRE[Ön işleme]
-    PRE --> CLIP[OpenCLIP<br/>görsel + metin]
-    PRE --> DINO[DINOv2<br/>görsel]
-    PRE --> OCR[OCR<br/>marka / yazı]
+    U[Kullanıcı / Görevli<br/>tarayıcı] -->|HTML| APP[FastAPI + Jinja2]
+    APP --> AUTH[Giriş / rol kontrolü]
+    APP --> PRE[Ön işleme]
+    PRE --> CLIP[OpenCLIP]
+    PRE --> DINO[DINOv2]
+    PRE --> OCR[EasyOCR]
     CLIP --> DB[(SQLite)]
     DINO --> DB
     OCR --> DB
-    API --> SEARCH[Arama + skor birleştirme]
+    APP --> SEARCH[Arama + skor]
     SEARCH --> DB
-    API -->|yeni bulunan eşya| AUTO[Otomatik eşleştirme]
+    APP -->|yeni bulunan eşya| AUTO[Otomatik eşleştirme]
     AUTO --> SEARCH
-    AUTO --> DB
+    AUTO --> MAIL[E-posta]
+    MAIL --> SMTP[Mailpit / Gmail SMTP]
 ```
 
 ### Arama senaryoları
 
 | Sorgu | Kullanılan sinyaller |
 |---|---|
-| Sadece fotoğraf | DINOv2 görsel–görsel + CLIP görsel–görsel + OCR metin eşleşmesi |
+| Sadece fotoğraf | DINOv2 görsel–görsel + CLIP görsel–görsel + OCR metni |
 | Sadece tarif | CLIP metin→görsel + tarifteki kelimeler ↔ OCR metni (ör. "Samsung", "ODTÜ") |
 | Fotoğraf + tarif | Hepsi |
 
@@ -56,100 +79,104 @@ flowchart LR
 skor = w_dino·sim_dino + w_clip_img·sim_clip_img + w_clip_txt·sim_clip_txt + w_ocr·sim_ocr
 ```
 
-- Önce **sert filtreler**: bulunma tarihi ≥ kayıp tarih aralığının başı, kategori (girilmişse).
-- Konum yakınlığı küçük bir bonus olarak eklenir (aynı bina/alan).
-- Eksik sinyalin ağırlığı diğerlerine dağıtılır (ör. tarif yoksa `w_clip_txt = 0`).
-- Ağırlıklar ve otomatik eşleşme eşiği test setiyle ayarlanır, `configs/default.yaml` içinde tutulur.
+- Önce **filtre**: bulunma tarihi ≥ kayıp tarih aralığının başı; kategori girilmişse aynı kategori.
+- Eksik sinyalin ağırlığı diğerlerine dağıtılır (tarif yoksa `w_clip_txt = 0`).
+- Ağırlıklar ve otomatik eşleşme eşiği `configs/default.yaml` içinde; test setiyle ayarlanır.
 
-## 4. Veritabanı şeması (ilk sürüm)
+### Otomatik eşleşme ve e-posta akışı
+
+1. Görevli bulunan eşyayı kaydeder → embedding + OCR üretilir.
+2. Arka planda tüm **açık** ilanlarla skor hesaplanır.
+3. Eşiği geçen her ilan için `matches` kaydı (`suggested`) açılır, ilan sahibine e-posta gider
+   ("İlanınıza benzeyen bir eşya bulundu", eşya fotoğrafı küçük resmi + bağlantı).
+4. Aynı ilan–eşya çifti için ikinci kez e-posta gitmez (`notifications` tablosu).
+5. Görevli eşleşmeyi onaylarsa kullanıcıya ikinci e-posta: "Eşyanızı teslim alabilirsiniz".
+
+Ters yön de çalışır: yeni ilan verildiğinde mevcut bulunan eşyalarla hemen karşılaştırılır, sonuçlar ekranda gösterilir.
+
+## 5. Veritabanı şeması
 
 | Tablo | Alanlar |
 |---|---|
-| `found_items` | id, title, category, description, location, found_at, image_path, status (`stored` / `returned`), created_at |
-| `lost_reports` | id, description, category, location, lost_from, lost_to, contact, image_path (boş olabilir), status (`open` / `matched` / `closed`), created_at |
+| `users` | id, email (unique), name, password_hash, role (`user` / `staff`), created_at |
+| `found_items` | id, created_by → users, title, category, description, location, found_at, image_path, status (`stored` / `returned`), created_at |
+| `lost_reports` | id, user_id → users, description, category, location, lost_from, lost_to, image_path (boş olabilir), status (`open` / `matched` / `closed`), created_at |
 | `embeddings` | id, owner_type (`found` / `lost`), owner_id, kind (`clip_img` / `clip_txt` / `dino`), dim, vector (BLOB) |
 | `ocr_texts` | id, owner_type, owner_id, raw_text, clean_text, confidence |
 | `matches` | id, lost_report_id, found_item_id, score, breakdown (JSON), status (`suggested` / `confirmed` / `rejected`), created_at |
+| `notifications` | id, user_id, match_id, kind (`match_found` / `match_confirmed`), sent_at, error |
 
-Kayıt sayısı birkaç on bini geçene kadar tüm vektörleri belleğe alıp NumPy ile kosinüs benzerliği yeterli.
-Arama katmanı bir arayüzün arkasında tutulur; gerekirse FAISS'e geçmek tek dosyalık değişiklik olur.
-
-## 5. Klasör yapısı
+## 6. Klasör yapısı
 
 ```
 kayip-esya-eslestirme/
 ├── src/lostfound/
-│   ├── config.py            # .env + configs/*.yaml okuma
+│   ├── config.py            # .env + configs/default.yaml
 │   ├── logging_setup.py
-│   ├── db/                  # SQLAlchemy modelleri, repository
-│   ├── preprocessing/       # boyutlandırma, kırpma
+│   ├── db/                  # SQLAlchemy modelleri, oturum, repository
+│   ├── auth/                # şifre hash, oturum, rol kontrolü
 │   ├── embeddings/          # clip_encoder.py, dino_encoder.py
 │   ├── ocr/                 # reader.py, postprocess.py
-│   ├── matching/            # index.py, scorer.py, auto_match.py
-│   └── api/                 # main.py, routers/, schemas.py
-├── ui/streamlit_app.py
-├── scripts/                 # seed_demo.py, evaluate.py, reindex.py
-├── notebooks/               # model denemeleri
+│   ├── matching/            # scorer.py, search.py, auto_match.py
+│   ├── notify/              # mailer.py, e-posta şablonları
+│   └── web/                 # main.py, routers/, templates/, static/
+├── scripts/                 # seed_demo.py, create_staff.py, evaluate.py
 ├── tests/
 ├── configs/default.yaml
 ├── data/                    # git'e girmez: images/, lostfound.db, eval/
 ├── docs/PLAN.md
 ├── Dockerfile
-├── docker-compose.yml
+├── docker-compose.yml       # app + mailpit
 ├── requirements.txt
 ├── .env.example
 └── README.md
 ```
 
-## 6. Yol haritası
+## 7. Gün gün yol haritası (21–25 Aralık)
 
-Her aşama ayrı bir branch (`feat/...`) ve GitHub'da bir PR olarak ilerler. Süreler kaba tahmindir.
-
-| # | Aşama | Çıktı | Süre |
-|---|---|---|---|
-| 0 | **Kurulum** | Repo iskeleti, venv, `requirements.txt`, `.gitignore`, README; Docker Desktop + WSL2 kurulumu; "hello" FastAPI'nin container'da çalışması | 1–2 gün |
-| 1 | **Test veri seti** | 30–50 eşyanın 2–3 farklı koşulda fotoğrafı (sahibin çektiği ↔ bulunan hâli), her biri için Türkçe tarif; `data/eval/pairs.csv` | 2 gün |
-| 2 | **Model denemeleri** | OpenCLIP ve DINOv2 ile embedding çıkarma, baseline Recall@k; OCR karşılaştırması (EasyOCR vs Tesseract); Türkçe tarif için çok dilli CLIP vs çeviri karşılaştırması | 3–4 gün |
-| 3 | **Veritabanı + kayıt** | Şema, repository katmanı, görsel saklama, kayıt anında embedding + OCR üretimi | 2–3 gün |
-| 4 | **Arama + skor birleştirme** | `scorer.py`, filtreler, `evaluate.py` ile ağırlık/eşik ayarı | 3 gün |
-| 5 | **Otomatik eşleştirme** | Yeni bulunan eşya → açık ilanlar; `matches` kaydı, log; ilan sahibine bildirim (şimdilik log/tablo) | 1–2 gün |
-| 6 | **API + arayüz** | FastAPI uçları, Streamlit sayfaları (kayıt, arama, eşleşmeler) | 3 gün |
-| 7 | **Docker Compose** | `api` + `ui` servisleri, `data` ve model cache volume'ları, `.env`; tek komutla çalışan demo | 1–2 gün |
-| 8 | **Kalite + teslim** | Birim testleri, logging, hata yönetimi, README, demo verisi, sunum | 2–3 gün |
-
-### Planlanan API uçları
-
-| Metot | Yol | İş |
+| Gün | Hedef | Bitti sayılması için |
 |---|---|---|
-| POST | `/found-items` | Bulunan eşya kaydı (multipart: görsel + alanlar), otomatik eşleştirmeyi tetikler |
-| POST | `/lost-reports` | Kayıp ilanı (görsel ve/veya tarif) |
-| POST | `/search` | Anlık arama, sıralı sonuç + skor dökümü |
-| GET | `/lost-reports/{id}/matches` | İlana önerilen eşleşmeler |
-| POST | `/matches/{id}/confirm` · `/reject` | Görevlinin onayı / reddi |
-| GET | `/health` | Servis + model durumu |
+| **Pzt 21** | Kurulum | Repo iskeleti, venv, `requirements.txt`, `.gitignore`, `.env.example`, README taslağı; Docker Desktop + WSL2 kurulu; boş FastAPI uygulaması container'da açılıyor. Akşam: 15–20 eşyanın fotoğrafları (her eşya için 2 farklı ortam) |
+| **Sal 22** | Model katmanı | `clip_encoder`, `dino_encoder`, `ocr/reader` çalışıyor; `scripts/evaluate.py` test setinde Recall@1/5 basıyor; çok dilli CLIP ile Türkçe tarif denendi |
+| **Çar 23** | Veri + eşleştirme + e-posta | SQLite şeması, kayıt anında embedding/OCR, `scorer` + arama, otomatik eşleştirme, Mailpit'e düşen e-posta |
+| **Per 24** | Arayüz + roller | Giriş / kayıt, kullanıcı paneli (ilan ver, ara, eşleşmelerim), görevli paneli (eşya ekle, eşleşme onayla, teslim et); Tailwind ile düzgün görünüm |
+| **Cum 25** | Docker + teslim | `docker compose up` ile app + Mailpit; demo seed verisi; README (kurulum, ekran görüntüleri); temel testler; uçtan uca demo |
+| Sonraki hafta | İnce ayar | Ağırlık/eşik ayarı, hata düzeltmeleri, sunum |
 
-## 7. Teknik notlar
+Her gün kendi branch'inde (`feat/kurulum`, `feat/modeller`, ...) ilerler, gün sonunda PR ile `main`'e birleşir.
 
-- **Türkçe tarif:** Standart CLIP modelleri İngilizce eğitildi. Çok dilli `xlm-roberta-base-ViT-B-32` (LAION) ile
-  "tarifi İngilizceye çevirip standart CLIP'e verme" yöntemi 2. aşamada karşılaştırılacak.
-- **OCR:** Eşya üzerindeki yazılar belge değil sahne metni (eğik, kavisli, küçük). Bu tür metinde EasyOCR genelde
-  Tesseract'tan iyi; ikisi test setinde denenip seçilecek. Çıkan metin regex + Levenshtein ile temizlenip tarifle eşleştirilecek.
-- **GPU:** Geliştirme makinesinde RTX 5070 Ti (Blackwell) var; bu kart PyTorch'un CUDA 12.8+ derlemelerini istiyor.
-  Docker imajı varsayılan olarak **CPU** sürümüyle kurulacak (imaj küçük kalsın, her makinede çalışsın);
-  GPU'lu compose profili opsiyonel.
-- **Model ağırlıkları** imaja gömülmez; ilk çalıştırmada indirilip bir volume'da (`model-cache`) saklanır.
-- **Gizlilik:** Repo public. Gerçek kişilere ait fotoğraf, iletişim bilgisi ve `.env` repoya girmez; demo verisi kendi eşyalarımızdan.
+### Kapsam dışı (zaman kalırsa)
 
-## 8. Başarı ölçütleri
+- YOLO ile eşyayı arka plandan kırpma
+- FAISS (kayıt sayısı küçük, NumPy yeterli)
+- Çoklu fotoğraf / eşya başına birden fazla görsel
+- Şifre sıfırlama, e-posta doğrulama
+
+## 8. Sayfalar ve uçlar
+
+| Rol | Sayfa / uç | İş |
+|---|---|---|
+| Herkes | `GET/POST /login`, `/register`, `/logout` | Giriş, kayıt |
+| Kullanıcı | `GET/POST /lost/new` | Kayıp ilanı ver, anında olası eşleşmeleri gör |
+| Kullanıcı | `GET/POST /search` | Fotoğraf ve/veya tarifle arama |
+| Kullanıcı | `GET /me/reports` | Kendi ilanları ve önerilen eşleşmeler |
+| Görevli | `GET/POST /staff/found/new` | Bulunan eşya kaydı → otomatik eşleştirme |
+| Görevli | `GET /staff/matches` | Önerilen eşleşmeler, onay / ret |
+| Görevli | `POST /staff/found/{id}/returned` | Teslim edildi |
+| Sistem | `GET /health` | Servis + model durumu |
+
+## 9. Teknik notlar
+
+- **Türkçe tarif:** Standart CLIP İngilizce eğitildi; çok dilli `xlm-roberta-base-ViT-B-32` kullanılacak.
+- **OCR:** Eşya üzerindeki yazılar sahne metni (eğik, kavisli, küçük). EasyOCR bu tür metinde Tesseract'tan genelde iyi; zaman kısıtı yüzünden doğrudan EasyOCR ile başlanacak.
+- **GPU:** Geliştirme makinesinde RTX 5070 Ti var; PyTorch'un CUDA 12.8+ derlemesi gerekiyor. Docker imajı CPU sürümüyle kurulur (her makinede çalışsın).
+- **Model ağırlıkları** imaja gömülmez; ilk çalıştırmada indirilip `model-cache` volume'unda saklanır.
+- **E-posta:** SMTP bilgileri `.env`'de. Gmail için uygulama şifresi gerekir; demo Mailpit ile yapılır (gönderilen postalar `localhost:8025`'te görünür).
+- **Gizlilik:** Repo public. Gerçek kişilere ait fotoğraf, e-posta adresi ve `.env` repoya girmez; demo verisi kendi eşyalarımızdan.
+
+## 10. Başarı ölçütleri
 
 - Fotoğrafla aramada doğru eşya **ilk 5 sonuçta ≥ %80** (Recall@5).
 - Tarifle aramada Recall@10 ölçülüp raporlanır.
-- 1.000 kayıtlık veritabanında arama < 1 sn (CPU).
+- Bulunan eşya eklendikten sonra eşleşen ilanın sahibine e-posta birkaç saniye içinde düşer.
 - `docker compose up` ile sıfır kurulumla çalışan demo.
-
-## 9. Açık sorular
-
-- Teslim tarihi / toplam süre?
-- Arayüz Streamlit ile yeterli mi, yoksa ayrı bir web önyüzü mü bekleniyor?
-- Bildirim gerçekten gönderilecek mi (e-posta), yoksa sistem içinde listelemek yeterli mi?
-- Kullanıcı / görevli ayrımı (giriş sistemi) kapsamda mı?
