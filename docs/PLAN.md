@@ -11,7 +11,7 @@ Sisteme yeni bir bulunan eşya girildiğinde açık kayıp ilanlarıyla **otomat
 
 | Konu | Karar |
 |---|---|
-| Teslim | Ana işler **Cuma 25 Aralık 2026**'ya kadar biter; ince ayar ve sunum sonraki hafta |
+| Teslim | Proje **Cuma 25 Aralık 2026**'da tamamen biter: çalışan demo, README ve sunum dahil |
 | Arayüz | Görsel olarak düzgün, sade bir web arayüzü. FastAPI + Jinja2 şablonları + Tailwind (CDN); ayrı bir frontend projesi yok |
 | Bildirim | Kayıp ilanı veren kullanıcıya, eşleşme bulunduğunda otomatik e-posta (SMTP). Geliştirmede Mailpit, gerçekte Gmail SMTP |
 | Roller | **Kullanıcı** ve **görevli** ayrı; e-posta + şifre ile giriş, oturum çerezi |
@@ -138,12 +138,21 @@ kayip-esya-eslestirme/
 |---|---|---|
 | **Pzt 21** | Kurulum | Repo iskeleti, venv, `requirements.txt`, `.gitignore`, `.env.example`, README taslağı; Docker Desktop + WSL2 kurulu; boş FastAPI uygulaması container'da açılıyor. Akşam: 15–20 eşyanın fotoğrafları (her eşya için 2 farklı ortam) |
 | **Sal 22** | Model katmanı | `clip_encoder`, `dino_encoder`, `ocr/reader` çalışıyor; `scripts/evaluate.py` test setinde Recall@1/5 basıyor; çok dilli CLIP ile Türkçe tarif denendi |
-| **Çar 23** | Veri + eşleştirme + e-posta | SQLite şeması, kayıt anında embedding/OCR, `scorer` + arama, otomatik eşleştirme, Mailpit'e düşen e-posta |
-| **Per 24** | Arayüz + roller | Giriş / kayıt, kullanıcı paneli (ilan ver, ara, eşleşmelerim), görevli paneli (eşya ekle, eşleşme onayla, teslim et); Tailwind ile düzgün görünüm |
-| **Cum 25** | Docker + teslim | `docker compose up` ile app + Mailpit; demo seed verisi; README (kurulum, ekran görüntüleri); temel testler; uçtan uca demo |
-| Sonraki hafta | İnce ayar | Ağırlık/eşik ayarı, hata düzeltmeleri, sunum |
+| **Çar 23** | Veri + eşleştirme + e-posta | SQLite şeması, kayıt anında embedding/OCR, `scorer` + arama; ağırlık ve eşik `evaluate.py` ile ayarlandı; otomatik eşleştirme, Mailpit'e düşen e-posta |
+| **Per 24** | Arayüz + roller + Docker | Giriş / kayıt, kullanıcı paneli (ilan ver, ara, eşleşmelerim), görevli paneli (eşya ekle, eşleşme onayla, teslim et), Tailwind ile düzgün görünüm. Akşam: `Dockerfile` + `docker-compose.yml` (app + Mailpit) ilk kez ayağa kalkıyor |
+| **Cum 25** | Teslim | Sabah: kod incelemesi + hata düzeltme, temel testler, demo seed verisi. Öğlen: `docker compose up` ile sıfırdan uçtan uca demo. Öğleden sonra: README (kurulum, ekran görüntüleri, Recall@k sonuçları) + sunum; son PR `main`'e birleşir |
 
-Her gün kendi branch'inde (`feat/kurulum`, `feat/modeller`, ...) ilerler, gün sonunda PR ile `main`'e birleşir.
+Cuma akşamı proje **bitmiş** olur; sonraya iş bırakılmaz. Her gün kendi branch'inde (`feat/kurulum`,
+`feat/modeller`, ...) ilerler, gün sonunda PR ile `main`'e birleşir.
+
+### Kayma olursa ne kısılır?
+
+Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kayıt → embedding → arama → otomatik eşleşme → e-posta → Docker) asla.
+
+1. Arayüz süslemeleri (animasyon, ekstra filtreler)
+2. Görevlinin "onaylandı" e-postası (ilk "eşleşme bulundu" e-postası kalır)
+3. Ters yönde anlık eşleşme (ilan verirken öneri gösterme)
+4. Birim testlerinin kapsamı (en azından skor ve giriş testleri kalır)
 
 ### Kapsam dışı (zaman kalırsa)
 
