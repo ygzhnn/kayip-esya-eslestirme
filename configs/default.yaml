@@ -1,0 +1,7 @@
+# skor ağırlıkları ve eşikler (Salı/Çarşamba test setiyle ayarlanacak)
+scoring:
+  w_dino: 0.35
+  w_clip_img: 0.25
+  w_clip_txt: 0.25
+  w_ocr: 0.15
+  auto_match_threshold: 0.60
