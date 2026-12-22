@@ -1,0 +1,61 @@
+/* derlenmiş hâli static/app.css; şablon değişince: npm run css */
+@import "tailwindcss" source(none);
+@source "./templates";
+@source "./static/app.js";
+
+/* latin-ext: ğ, ş, İ */
+@font-face {
+  font-family: "Bricolage Grotesque Variable";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "Bricolage Grotesque Variable";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("fonts/bricolage-grotesque-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "Instrument Sans Variable";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("fonts/instrument-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Sans Variable";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("fonts/instrument-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@theme {
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Instrument Sans Variable", sans-serif;
+  --color-pine: #17473d;
+  --color-pine-dark: #0f332c;
+  --color-ink: #17302b;
+  --color-soft: #566b65;
+  --color-mist: #f1f4f1;
+  --color-line: #d9e0db;
+  --color-tag: #f5bd3d;
+}
+@layer base {
+  h1, h2, h3 { @apply font-display font-bold tracking-tight text-balance; }
+  button, summary, label[for] { @apply cursor-pointer; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-pine; }
+}
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-semibold whitespace-nowrap transition-colors disabled:opacity-60; }
+  .btn-main { @apply bg-pine text-white hover:bg-pine-dark; }
+  .btn-plain { @apply border border-line bg-white text-ink hover:border-pine; }
+  .field { @apply w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-ink placeholder:text-soft/70 focus:border-pine; }
+  .label { @apply mb-1.5 block font-medium; }
+  .panel { @apply rounded-2xl bg-white p-5 sm:p-7; }
+  .chip { @apply inline-block rounded-md px-2 py-0.5 text-sm font-medium whitespace-nowrap; }
+  .nav { @apply rounded-lg px-3 py-2 font-medium whitespace-nowrap text-soft hover:text-ink aria-[current=page]:bg-mist aria-[current=page]:text-ink; }
+}

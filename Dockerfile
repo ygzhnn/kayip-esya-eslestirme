@@ -6,7 +6,7 @@ ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app/src
 ENV EASYOCR_MODULE_PATH=/root/.cache/easyocr
 
 # CPU sürümü: imaj küçük kalsın, her makinede çalışsın
-RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir torch==2.16.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

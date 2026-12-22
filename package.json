@@ -1,0 +1,12 @@
+{
+  "name": "kayip-esya-eslestirme",
+  "private": true,
+  "description": "Yalnızca sayfaların CSS dosyasını derlemek için",
+  "scripts": {
+    "css": "tailwindcss -i src/lostfound/web/tailwind.css -o src/lostfound/web/static/app.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}

@@ -13,6 +13,12 @@ services:
       - model-cache:/root/.cache
     depends_on:
       - mailpit
+    # modeller yüklenince "healthy" görünür, ilk açılışta indirme uzun sürebilir
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; assert b'ready' in u.urlopen('http://127.0.0.1:8000/health').read()"]
+      interval: 5m
+      start_period: 20m
+      start_interval: 3s
 
   # gönderilen e-postalar http://localhost:8025 adresinde görünür
   mailpit:
