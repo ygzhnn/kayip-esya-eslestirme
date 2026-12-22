@@ -48,7 +48,15 @@ def get_secret_key() -> str:
 
 
 @lru_cache
+def _load_config() -> dict:
+    with open(ROOT / "configs" / "default.yaml", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
 def get_scoring_config() -> dict:
     """configs/default.yaml içindeki skor ayarları."""
-    with open(ROOT / "configs" / "default.yaml", encoding="utf-8") as f:
-        return yaml.safe_load(f)["scoring"]
+    return _load_config()["scoring"]
+
+
+def get_ocr_config() -> dict:
+    return _load_config()["ocr"]

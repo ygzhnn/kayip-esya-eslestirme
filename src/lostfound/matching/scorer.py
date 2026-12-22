@@ -11,7 +11,7 @@ class Features:
     """Bir kaydın karşılaştırmada kullanılan bilgileri."""
 
     clip_img: np.ndarray | None = None
-    clip_txt: np.ndarray | None = None
+    clip_txt: np.ndarray | None = None  # uzun tarifte her parça bir satır
     dino: np.ndarray | None = None
     ocr_text: str = ""
     ocr_confidence: float = 0.0
@@ -19,13 +19,14 @@ class Features:
 
 
 def _cosine(a: np.ndarray | None, b: np.ndarray | None) -> float | None:
-    return None if a is None or b is None else float(a @ b)
+    """Birim vektörlerin benzerliği; tarif parçalıysa en iyi parça sayılır."""
+    return None if a is None or b is None else float(np.max(a @ b))
 
 
 def _ocr_signal(lost: Features, found: Features) -> float | None:
     photo = text_similarity(found.ocr_text, lost.ocr_text)
     # tarifte yazıdan bahsedilmemesi eşya farklı demek değil, sadece eşleşme sayılır
-    described = text_similarity(found.ocr_text, lost.description) or None
+    described = text_similarity(found.ocr_text, lost.description, enough=1) or None
     values = [v for v in (photo, described) if v is not None]
     return max(values) if values else None
 
@@ -47,7 +48,7 @@ def combine(signals: dict[str, float | None]) -> tuple[float, dict[str, float]]:
     for name, value in signals.items():
         if value is not None:
             low, high = cfg["ranges"][name]
-            scaled[name] = float(np.clip((value - low) / (high - low), 0, 1))
+            scaled[name] = min(max((value - low) / (high - low), 0.0), 1.0)
     total = sum(cfg["weights"][n] for n in scaled)
     if not total:
         return 0.0, {}
