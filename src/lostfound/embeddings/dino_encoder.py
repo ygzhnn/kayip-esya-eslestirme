@@ -5,7 +5,7 @@ import torch
 from PIL import Image
 from transformers import AutoImageProcessor, AutoModel
 
-from lostfound.embeddings.common import pick_device, to_unit
+from lostfound.embeddings.common import load_cached, pick_device, to_unit
 
 log = logging.getLogger(__name__)
 
@@ -15,8 +15,8 @@ class DinoEncoder:
 
     def __init__(self, model_name: str = "facebook/dinov2-base", device: str | None = None):
         self.device = device or pick_device()
-        self.processor = AutoImageProcessor.from_pretrained(model_name)
-        self.model = AutoModel.from_pretrained(model_name).to(self.device).eval()
+        self.processor = load_cached(lambda: AutoImageProcessor.from_pretrained(model_name))
+        self.model = load_cached(lambda: AutoModel.from_pretrained(model_name)).to(self.device).eval()
         log.info("DINOv2 yüklendi: %s (%s)", model_name, self.device)
 
     @torch.inference_mode()

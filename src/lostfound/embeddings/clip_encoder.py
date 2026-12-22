@@ -5,9 +5,18 @@ import open_clip
 import torch
 from PIL import Image
 
-from lostfound.embeddings.common import pick_device, to_unit
+from lostfound.embeddings.common import load_cached, pick_device, to_unit
 
 log = logging.getLogger(__name__)
+
+
+def open_tokenizer(model_name: str):
+    """Kelime sözlüğünü açar; eksikse hata verir."""
+    tokenizer = open_clip.get_tokenizer(model_name)
+    # dosyası diskte yokken kütüphane hata vermeden boş sözlük açıyor, her kelimeyi aynı sayıyor
+    if torch.equal(tokenizer(["siyah"]), tokenizer(["mavi"])):
+        raise RuntimeError("CLIP sözlüğü eksik, kelimeler ayırt edilemiyor")
+    return tokenizer
 
 
 class ClipEncoder:
@@ -20,11 +29,11 @@ class ClipEncoder:
         device: str | None = None,
     ):
         self.device = device or pick_device()
-        self.model, _, self.preprocess = open_clip.create_model_and_transforms(
-            model_name, pretrained=pretrained, device=self.device
+        self.model, _, self.preprocess = load_cached(
+            lambda: open_clip.create_model_and_transforms(model_name, pretrained=pretrained, device=self.device)
         )
         self.model.eval()
-        self.tokenizer = open_clip.get_tokenizer(model_name)
+        self.tokenizer = load_cached(lambda: open_tokenizer(model_name))
         log.info("CLIP yüklendi: %s (%s)", model_name, self.device)
 
     @torch.inference_mode()

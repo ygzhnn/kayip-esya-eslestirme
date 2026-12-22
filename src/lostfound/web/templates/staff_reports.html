@@ -3,18 +3,28 @@
 {% block title %}Kayıp ilanları{% endblock %}
 {% block content %}
 <h1 class="mb-6 text-3xl">Kayıp ilanları</h1>
-{% if not reports %}{{ ui.empty("Henüz ilan yok", "Kullanıcılar ilan verdiğinde burada listelenir.") }}{% else %}
+{% if not rows %}{{ ui.empty("Henüz ilan yok", "Kullanıcılar ilan verdiğinde burada listelenir.") }}{% else %}
 <ul class="divide-y divide-line rounded-2xl bg-white px-5">
-  {% for r in reports %}
+  {% for r in rows %}
+    {% set rejected = r.matches|selectattr("status", "equalto", "rejected")|list|length %}
+    {% set waiting = r.matches|selectattr("status", "equalto", "suggested")|list|length %}
     <li class="flex flex-wrap items-start gap-4 py-5">
-      {% if r.image_path %}<img class="size-20 rounded-lg object-cover" src="/images/lost/{{ r.id }}?v={{ r.image_path[:8] }}" alt="İlan fotoğrafı">{% else %}<div class="flex size-20 items-center justify-center rounded-lg bg-mist text-center text-xs text-soft">Fotoğraf yok</div>{% endif %}
-      <div class="min-w-56 flex-1">
+      {% if r.image_path %}<img class="size-20 rounded-lg object-cover" src="{{ photo_url(r) }}" alt="İlan fotoğrafı">{% else %}<div class="flex size-20 items-center justify-center rounded-lg bg-mist text-center text-xs text-soft">Fotoğraf yok</div>{% endif %}
+      <div class="min-w-48 flex-1">
         <div class="flex flex-wrap items-center gap-2"><h2 class="text-lg">{{ r.category }}</h2>{{ ui.status(r.status) }}</div>
-        {% if r.description %}<p class="mt-1 max-w-3xl leading-relaxed">{{ r.description }}</p>{% endif %}
+        {% if r.description %}<p class="mt-1 max-w-3xl leading-relaxed whitespace-pre-line">{{ r.description }}</p>{% endif %}
         <p class="mt-1 text-sm text-soft">{{ r.user.name }}, {{ r.user.email }}</p>
+        {% if r.status == "open" %}
+          <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-pine">
+            {% if waiting %}<a class="underline underline-offset-4" href="/staff/matches">{{ waiting }} aday karar bekliyor</a>{% else %}<span class="font-normal text-soft">Aday yok</span>{% endif %}
+            <a class="underline underline-offset-4" href="/staff/search?report={{ r.id }}">Depoda ara</a>
+            {% if rejected %}<form method="post" action="/staff/reports/{{ r.id }}/restore"><button class="underline underline-offset-4">Elenen {{ rejected }} adayı geri getir</button></form>{% endif %}
+          </div>
+        {% endif %}
       </div>
       <p class="text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}</p>
     </li>
   {% endfor %}
-</ul>{% endif %}
+</ul>
+{{ ui.pager(page, pages) }}{% endif %}
 {% endblock %}

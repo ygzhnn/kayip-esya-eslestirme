@@ -4,9 +4,19 @@ from functools import lru_cache
 
 from PIL import Image
 
+from lostfound.config import get_settings
 from lostfound.matching.scorer import Features
 
 log = logging.getLogger(__name__)
+
+# CLIP uzun metnin sonunu görmez (yaklaşık 40 kelime), uzun tarif üst üste binen parçalara bölünür
+WINDOW, OVERLAP = 35, 15
+
+
+def split_text(text: str) -> list[str]:
+    words = text.split()
+    starts = range(0, max(1, len(words) - OVERLAP), WINDOW - OVERLAP)
+    return [" ".join(words[i : i + WINDOW]) for i in starts]
 
 
 class Extractor:
@@ -30,7 +40,7 @@ class Extractor:
                 result = self.ocr.read(image)
                 features.ocr_text, features.ocr_confidence = result.text, result.confidence
             if description.strip():
-                features.clip_txt = self.clip.encode_texts([description])[0]
+                features.clip_txt = self.clip.encode_texts(split_text(description))
         return features
 
 
@@ -50,3 +60,8 @@ def get_extractor() -> Extractor:
 
 def is_ready() -> bool:
     return _build.cache_info().currsize > 0
+
+
+def can_extract() -> bool:
+    """Modeller açılışta yükleniyorsa istek bitmesini beklemesin; yüklenmiyorsa ilk kullanımda yüklenir."""
+    return is_ready() or not get_settings().load_models

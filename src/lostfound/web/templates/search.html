@@ -2,32 +2,72 @@
 {% import "macros.html" as ui with context %}
 {% block title %}Eşya ara{% endblock %}
 {% block content %}
-<h1 class="mb-6 text-3xl">Eşya ara</h1>
+{% set all_url = "/staff/search?report=%s&category="|format(report.id) if report %}
+<h1 class="mb-6 text-3xl">{{ "İlan için eşya ara" if report else "Eşya ara" }}</h1>
 <div class="grid items-start gap-6 lg:grid-cols-[20rem_1fr]">
-  <form method="post" enctype="multipart/form-data" class="panel space-y-5 sm:p-5" data-busy="Karşılaştırılıyor…">
+  <form method="post" action="/staff/search#sonuclar" enctype="multipart/form-data" class="panel space-y-5 sm:p-5 {% if report %}order-last lg:order-none{% endif %}" data-busy="Karşılaştırılıyor…">
+    {% if report %}
+      <input type="hidden" name="report_id" value="{{ report.id }}">
+      <p class="text-soft">Başka bir fotoğraf ya da tarifle de arayabilirsiniz. Boş bırakırsanız ilandakiler kullanılır.</p>
+    {% endif %}
     {{ ui.photo_input() }}
     <div><label class="label" for="description">Tarif</label><textarea class="field" id="description" name="description" rows="4" maxlength="1000" placeholder="Rengi, markası, üzerindeki yazı veya çizikler">{{ form.description }}</textarea></div>
     <div>{{ ui.category_select(form.category, "Tüm kategoriler", false) }}</div>
     <button class="btn btn-main w-full">Ara</button>
   </form>
-  <section aria-label="Sonuçlar">
+  {# telefonda form üstte kalır, arayınca sayfa sonuçlara insin #}
+  <section aria-label="Sonuçlar" {% if results is defined %}id="sonuclar" class="scroll-mt-5 lg:scroll-mt-60"{% endif %}>
+    {% if report %}
+      <div class="panel mb-5 flex flex-wrap items-start gap-5 sm:p-5">
+        {% if report.image_path %}<a href="{{ photo_url(report, false) }}" target="_blank" title="Büyük göster"><img class="size-32 rounded-xl object-cover" src="{{ photo_url(report) }}" alt="İlan fotoğrafı"></a>{% endif %}
+        <div class="min-w-48 flex-1">{{ ui.report_info(report) }}</div>
+      </div>
+    {% endif %}
     {% if results is not defined %}
-      {{ ui.empty("Fotoğraf ya da tarif yeterli", "İkisini birlikte verirseniz benzer eşyaları ayırmak kolaylaşır.") }}
+      {% if not report %}{{ ui.empty("Fotoğraf ya da tarif yeterli", "İkisini birlikte verirseniz benzer eşyaları ayırmak kolaylaşır.") }}{% endif %}
+    {% elif not results and report and form.category %}
+      {{ ui.empty("Depoda bu kategoride eşya yok", "Eşya başka bir kategoride kayıtlı olabilir.", all_url, "Tüm kategorilerde ara") }}
     {% elif not results %}
-      {{ ui.empty("Bu aramaya uygun eşya yok", "Kategoriyi kaldırıp tekrar deneyin.") }}
+      {{ ui.empty("Bu aramaya uygun eşya yok", "Kategoriyi kaldırıp tekrar deneyin." if form.category else "Tarifi ayrıntılandırıp ya da başka bir fotoğrafla tekrar deneyin.") }}
     {% else %}
-      <p class="mb-4 text-soft">En benzer {{ results|length }} eşya. Yüzde, benzerlik puanıdır; eşyanın aynı olduğunu kanıtlamaz.</p>
+      {% if report %}
+        <form id="match" method="post" action="/staff/matches" data-busy="E-posta gönderiliyor…"><input type="hidden" name="report_id" value="{{ report.id }}"></form>
+      {% elif reports %}
+        <form id="match" method="post" action="/staff/matches" class="panel mb-5 sm:p-5" data-busy="E-posta gönderiliyor…">
+          <label class="label" for="report_id">Hangi ilanla eşleştirilecek?</label>
+          <select class="field" id="report_id" name="report_id" required>
+            <option value="">İlan seçin</option>
+            {% for o in reports %}<option value="{{ o.id }}">{{ o.user.name }}, {{ o.category }}, {{ o.lost_from|tarih }}{% if o.description %}: {{ o.description|truncate(60) }}{% endif %}</option>{% endfor %}
+          </select>
+          <p class="mt-1.5 text-sm text-soft">Eşyanın sahibi belliyse ilanını seçip eşyanın altındaki düğmeye basın.</p>
+        </form>
+      {% endif %}
+      <div class="mb-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <h2 class="text-xl">{{ form.category or "Tüm kategoriler" }}</h2>
+          {% if report and form.category %}<a class="font-semibold text-pine underline underline-offset-4" href="{{ all_url }}">Tüm kategorilerde ara</a>{% endif %}
+        </div>
+        <p class="mt-1 text-soft">En benzer {{ results|length }} eşya. Yüzde, benzerlik puanıdır; eşyanın aynı olduğunu kanıtlamaz.</p>
+      </div>
       <ul class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {% for r in results %}
+          {% set i = r.item %}
           <li class="flex flex-col overflow-hidden rounded-2xl bg-white">
-            <div class="relative">
-              <img class="aspect-square w-full object-cover" src="/images/found/{{ r.item.id }}?v={{ r.item.image_path[:8] }}" alt="{{ r.item.title }}">
-              <div class="absolute top-3 left-3">{{ ui.score_badge(r.score) }}</div>
-            </div>
+            <a class="relative block" href="{{ photo_url(i, false) }}" target="_blank" title="Büyük göster">
+              <img class="aspect-square w-full object-cover" src="{{ photo_url(i) }}" alt="{{ i.title }}">
+              <span class="absolute top-3 left-3">{{ ui.score_badge(r.score) }}</span>
+            </a>
             <div class="flex flex-1 flex-col p-4">
-              <h2 class="text-lg">{{ r.item.title }}</h2>
-              <p class="mt-1 text-sm text-soft">{{ r.item.location }}, {{ r.item.found_at|tarih }}</p>
+              <h3 class="text-lg">{{ i.title }}</h3>
+              {% if i.description %}<p class="mt-1 leading-relaxed whitespace-pre-line">{{ i.description }}</p>{% endif %}
+              <p class="mt-1 text-sm text-soft">{{ i.location }}, {{ i.found_at|tarih }}</p>
+              {% if report %}
+                {{ ui.category_note(i, report) }}
+                {% if i.found_at < report.lost_from %}<p class="mt-1 text-sm text-red-800">İlandaki kayıp tarihinden önce bulunmuş</p>{% endif %}
+                {% if i.id in rejected %}<p class="mt-1 text-sm text-red-800">Bu ilan için daha önce elendi</p>{% endif %}
+              {% endif %}
               <details class="mt-auto pt-3"><summary class="text-sm font-medium text-pine">Puan ayrıntısı</summary><div class="pt-3">{{ ui.breakdown(r.breakdown) }}</div></details>
+              {% if report or reports %}<button class="btn btn-main mt-4 w-full" form="match" name="item_id" value="{{ i.id }}" data-confirm="{{ i.title }}, {% if report %}{{ report.user.name }} adlı kişiye{% else %}seçtiğiniz ilanın sahibine{% endif %} ait olarak onaylansın mı? Kendisine e-posta gidecek.">Bununla eşleştir</button>{% endif %}
             </div>
           </li>
         {% endfor %}
