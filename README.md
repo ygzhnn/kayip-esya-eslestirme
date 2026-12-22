@@ -26,12 +26,24 @@ docker compose up --build
 ```
 python -m venv .venv
 .venv\Scripts\activate
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 pip install -r requirements.txt
 copy .env.example .env
 uvicorn lostfound.web.main:app --reload --app-dir src
 ```
 
+NVIDIA kartı yoksa adresin sonundaki `cu128` yerine `cpu` yazılır. Model ağırlıkları ilk çalıştırmada iner.
+
 Testler: `pytest`
+
+## Model değerlendirme
+
+```
+python scripts/evaluate.py --compare-clip
+```
+
+Test seti `data/eval/` altında durur (git'e girmez): `fotograflar/01_a.jpg` sahibinin fotoğrafı, `01_b.jpg` aynı
+eşyanın bulunmuş hâli; `tarifler.csv` tarifler, `test.csv` birbirine benzeyen eşya çiftleri.
 
 ## Klasörler
 
