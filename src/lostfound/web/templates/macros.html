@@ -1,0 +1,48 @@
+{% macro score_badge(score) %}
+  <span class="chip bg-tag text-ink tabular-nums">%{{ [score|yuzde, 99]|min }} benzer</span>
+{% endmacro %}
+
+{% macro breakdown(values) %}
+  <dl class="space-y-2 text-sm">
+    {% for key, name in signals.items() if key in values %}
+      <div class="grid grid-cols-[8rem_1fr_2.5rem] items-center gap-3">
+        <dt class="text-soft">{{ name }}</dt>
+        <dd class="h-1.5 overflow-hidden rounded-full bg-line"><div class="h-full rounded-full bg-pine" style="width: {{ values[key]|yuzde }}%"></div></dd>
+        <dd class="text-right tabular-nums">{{ values[key]|yuzde }}</dd>
+      </div>
+    {% endfor %}
+  </dl>
+{% endmacro %}
+
+{% macro status(value) %}
+  {% set colors = {"open": "bg-amber-100 text-amber-900", "matched": "bg-emerald-100 text-emerald-900", "stored": "bg-sky-100 text-sky-900"} %}
+  <span class="chip {{ colors.get(value, 'bg-line text-soft') }}">{{ status_names[value] }}</span>
+{% endmacro %}
+
+{% macro photo_input(required=false, help="JPG, PNG veya WEBP, en fazla 10 MB") %}
+  <div class="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-line bg-mist focus-within:border-pine hover:border-pine" data-photo>
+    <div class="px-6 text-center" data-photo-empty>
+      <svg class="mx-auto mb-3 size-9 text-pine" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      <p class="font-medium">Fotoğraf seçin veya buraya sürükleyin</p>
+      <p class="mt-1 text-sm text-soft">{{ help }}</p>
+    </div>
+    <img class="absolute inset-0 hidden size-full object-contain" alt="Seçilen fotoğraf" data-photo-preview>
+    <input class="absolute inset-0 cursor-pointer opacity-0" type="file" name="photo" aria-label="Fotoğraf" accept="image/jpeg,image/png,image/webp" {% if required %}required{% endif %}>
+  </div>
+{% endmacro %}
+
+{% macro category_select(selected, empty="Kategori seçin", required=true) %}
+  <label class="label" for="category">Kategori</label>
+  <select class="field" id="category" name="category" {% if required %}required{% endif %}>
+    <option value="">{{ empty }}</option>
+    {% for c in categories %}<option {% if c == selected %}selected{% endif %}>{{ c }}</option>{% endfor %}
+  </select>
+{% endmacro %}
+
+{% macro empty(title, text, url=None, action=None) %}
+  <div class="panel py-14 text-center sm:py-16">
+    <h2 class="text-xl">{{ title }}</h2>
+    <p class="mx-auto mt-2 max-w-md text-soft">{{ text }}</p>
+    {% if url %}<a class="btn btn-main mt-6" href="{{ url }}">{{ action }}</a>{% endif %}
+  </div>
+{% endmacro %}

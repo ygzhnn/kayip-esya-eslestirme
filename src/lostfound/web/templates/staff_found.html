@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui with context %}
+{% block title %}Bulunan eşyalar{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+  <h1 class="text-3xl">Bulunan eşyalar</h1>
+  {% if items %}<a class="btn btn-main" href="/staff/found/new">Eşya kaydet</a>{% endif %}
+</div>
+{% if not items %}{{ ui.empty("Depoda eşya yok", "İlk bulunan eşyayı fotoğrafıyla kaydedin.", "/staff/found/new", "Eşya kaydet") }}{% endif %}
+<ul class="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+  {% for i in items %}
+    <li class="flex flex-col overflow-hidden rounded-2xl bg-white {% if i.status == 'returned' %}opacity-60{% endif %}">
+      <img class="aspect-square w-full object-cover" src="/images/found/{{ i.id }}?v={{ i.image_path[:8] }}" alt="{{ i.title }}">
+      <div class="flex flex-1 flex-col p-4">
+        <h2 class="text-lg leading-snug">{{ i.title }}</h2>
+        <p class="mt-1 mb-3 text-sm text-soft">{{ i.location }}, {{ i.found_at|tarih }}</p>
+        <div class="mt-auto flex flex-wrap items-center justify-between gap-2">
+          {{ ui.status(i.status) }}
+          {% if i.status == "stored" %}<form method="post" action="/staff/found/{{ i.id }}/returned" data-confirm="{{ i.title }} teslim edildi mi? Bu işlem geri alınamaz."><button class="text-sm font-semibold text-pine underline underline-offset-4">Teslim et</button></form>{% endif %}
+        </div>
+      </div>
+    </li>
+  {% endfor %}
+</ul>
+{% endblock %}

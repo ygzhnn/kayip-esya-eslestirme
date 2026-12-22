@@ -1,8 +1,9 @@
 # Kayıp Eşya Eşleştirme
 
 Yapay zekâ destekli kayıp eşya eşleştirme sistemi. Bulunan eşyaların fotoğrafları kayıt altına alınır; eşyasını
-kaybeden kullanıcı fotoğraf ya da yazılı tarifle arama yapar. Sistem eşyaları görsel ve anlamsal benzerliğe göre
-sıralar, yeni bulunan eşya açık kayıp ilanlarıyla otomatik karşılaştırılır ve eşleşme olursa ilan sahibine e-posta gider.
+kaybeden kullanıcı fotoğraf ya da yazılı tarifle ilan verir. Sistem ikisini görsel ve anlamsal benzerliğe göre
+otomatik karşılaştırır ve en iyi 3 adayı görevliye gösterir. Görevli eşleştirince ilan sahibine e-posta gider.
+Kullanıcı adayları göremez; böylece başkasının eşyasını görüp sahiplenemez.
 
 Teknolojiler: OpenCLIP, DINOv2, EasyOCR, SQLite, FastAPI, Docker.
 Tasarım ve yol haritası: [docs/PLAN.md](docs/PLAN.md)
@@ -21,6 +22,22 @@ docker compose up --build
 - Uygulama: http://localhost:8000 (sağlık kontrolü: `/health`)
 - Gönderilen e-postalar (Mailpit): http://localhost:8025
 
+İlk açılışta model ağırlıkları iner (yaklaşık 2 GB). `/health` cevabında `"models": "ready"` görününce hazırdır.
+
+Görevli hesabı açmak için:
+
+```
+docker compose exec app python scripts/create_staff.py gorevli@ornek.com "Ad Soyad"
+```
+
+Test seti varsa demo verisi (yalnızca yerel deneme için, hesaplar `scripts/seed_demo.py` içinde):
+
+```
+docker compose exec app python scripts/seed_demo.py
+```
+
+Kayıtlar `data/lostfound.db` ve `data/images/` içindedir.
+
 ### Yerelde
 
 ```
@@ -31,6 +48,8 @@ pip install -r requirements.txt
 copy .env.example .env
 uvicorn lostfound.web.main:app --reload --app-dir src
 ```
+
+E-posta denemek için `docker compose up -d mailpit` çalıştırılır ve `.env` içinde `SMTP_HOST=localhost` yazılır.
 
 NVIDIA kartı yoksa adresin sonundaki `cu128` yerine `cpu` yazılır. Model ağırlıkları ilk çalıştırmada iner.
 

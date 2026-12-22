@@ -22,4 +22,6 @@ rapidfuzz>=3.9
 pillow>=11.0
 numpy>=2.0
 
-# veritabanı paketi eklenecek
+# veritabanı ve giriş
+sqlalchemy>=2.0
+bcrypt>=4.2

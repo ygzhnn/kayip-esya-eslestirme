@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from lostfound.embeddings.clip_encoder import ClipEncoder  # noqa: E402
 from lostfound.embeddings.common import load_image  # noqa: E402
 from lostfound.embeddings.dino_encoder import DinoEncoder  # noqa: E402
+from lostfound.matching.scorer import Features, score_pair  # noqa: E402
 from lostfound.ocr.postprocess import text_similarity  # noqa: E402
 from lostfound.ocr.reader import OcrReader  # noqa: E402
 
@@ -50,6 +51,14 @@ def report_lookalikes(name: str, sim: np.ndarray, ids: list[str], pairs: list[di
     print(f"{name:<24} " + "  ".join(parts))
 
 
+def report_threshold(sim: np.ndarray) -> None:
+    """Eşiğe göre bulunan doğru eşya ve yanlış uyarı sayısı."""
+    same = np.diag(sim)
+    other = sim[~np.eye(len(sim), dtype=bool)]
+    for t in np.arange(0.40, 0.90, 0.05):
+        print(f"  eşik {t:.2f}  doğru {(same >= t).sum():>2}/{len(same)}  yanlış {(other >= t).sum():>3}/{len(other)}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT / "data" / "eval")
@@ -65,12 +74,26 @@ def main() -> None:
     found = [load_image(args.data / r["bulunan"]) for r in rows]
 
     dino, clip, ocr = DinoEncoder(), ClipEncoder(), OcrReader()
-    clip_found = clip.encode_images(found)
+    clip_owner, clip_found, clip_text = clip.encode_images(owner), clip.encode_images(found), clip.encode_texts(texts)
+    dino_owner, dino_found = dino.encode_images(owner), dino.encode_images(found)
+    ocr_owner, ocr_found = [ocr.read(im) for im in owner], [ocr.read(im) for im in found]
     sims = {
-        "DINOv2 foto-foto": dino.encode_images(owner) @ dino.encode_images(found).T,
-        "CLIP foto-foto": clip.encode_images(owner) @ clip_found.T,
-        "CLIP tarif-foto": clip.encode_texts(texts) @ clip_found.T,
+        "DINOv2 foto-foto": dino_owner @ dino_found.T,
+        "CLIP foto-foto": clip_owner @ clip_found.T,
+        "CLIP tarif-foto": clip_text @ clip_found.T,
     }
+
+    n = len(rows)
+    items = [Features(clip_img=clip_found[i], dino=dino_found[i], ocr_text=ocr_found[i].text) for i in range(n)]
+    photo = [dict(clip_img=clip_owner[i], dino=dino_owner[i], ocr_text=ocr_owner[i].text) for i in range(n)]
+    text = [dict(clip_txt=clip_text[i], description=texts[i]) for i in range(n)]
+    queries = {
+        "SKOR foto": [Features(**p) for p in photo],
+        "SKOR tarif": [Features(**t) for t in text],
+        "SKOR foto + tarif": [Features(**p, **t) for p, t in zip(photo, text)],
+    }
+    fused = {k: np.array([[score_pair(q, it)[0] for it in items] for q in qs]) for k, qs in queries.items()}
+    sims |= fused
     if args.compare_clip:
         eng = ClipEncoder("ViT-B-32", "laion2b_s34b_b79k")
         sims["CLIP (İng.) tarif-foto"] = eng.encode_texts(texts) @ eng.encode_images(found).T
@@ -83,9 +106,12 @@ def main() -> None:
     for name, sim in sims.items():
         report_lookalikes(name, sim, ids, pairs)
 
+    for name, sim in fused.items():
+        print(f"\n{name}")
+        report_threshold(sim)
+
     print("\nOCR")
-    for r, a, b in zip(rows, owner, found):
-        ra, rb = ocr.read(a), ocr.read(b)
+    for r, ra, rb in zip(rows, ocr_owner, ocr_found):
         if r["ocr_metin"] or ra.text or rb.text:
             s = text_similarity(rb.text, r["tarif"])
             print(

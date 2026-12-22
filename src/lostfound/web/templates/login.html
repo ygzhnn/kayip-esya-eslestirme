@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Giriş yap{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-md">
+  <h1 class="mb-6 text-3xl">Giriş yap</h1>
+  <form method="post" class="panel space-y-5">
+    <div><label class="label" for="email">E-posta</label><input class="field" id="email" name="email" type="email" autocomplete="email" value="{{ form.email if form }}" required></div>
+    <div><label class="label" for="password">Şifre</label><input class="field" id="password" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn btn-main w-full">Giriş yap</button>
+  </form>
+  <p class="mt-5 text-center text-soft">Hesabınız yok mu? <a class="font-semibold text-pine underline underline-offset-4" href="/register">Hesap açın</a></p>
+</div>
+{% endblock %}
