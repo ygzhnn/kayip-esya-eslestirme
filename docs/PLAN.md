@@ -11,8 +11,8 @@ adaylardan birini eşleştirince ilan sahibine **e-posta** gider.
 
 | Konu | Karar |
 |---|---|
-| Teslim | Proje **Cuma 25 Aralık 2026**'da tamamen biter: çalışan demo, README ve sunum dahil |
-| Arayüz | Görsel olarak düzgün, sade bir web arayüzü. FastAPI + Jinja2 şablonları + Tailwind (CDN); ayrı bir frontend projesi yok |
+| Teslim | Proje **Cuma 25 Aralık 2026**'da tamamen biter: çalışan demo ve README dahil |
+| Arayüz | Görsel olarak düzgün, sade bir web arayüzü. FastAPI + Jinja2 şablonları + Tailwind (önceden derlenmiş CSS, yazı tipleri de repoda); ayrı bir frontend projesi yok |
 | Bildirim | Görevli eşleştirince ilan sahibine otomatik e-posta (SMTP). Geliştirmede Mailpit, gerçekte Gmail SMTP |
 | Roller | **Kullanıcı** ve **görevli** ayrı; e-posta + şifre ile giriş, oturum çerezi |
 | Güvenlik | Kullanıcı onaydan önce adayları, bulunan eşya fotoğraflarını ve aramayı göremez; sahte sahiplenmeyi önler |
@@ -21,23 +21,24 @@ adaylardan birini eşleştirince ilan sahibine **e-posta** gider.
 
 | Kullanıcı | Görevli |
 |---|---|
-| Kayıt olur, giriş yapar | Giriş yapar (hesabı seed script'iyle açılır) |
+| Kayıt olur, giriş yapar | Giriş yapar (hesabı `create_staff.py` ile açılır) |
 | Kayıp ilanı verir (fotoğraf ve/veya tarif, konum, tarih aralığı) | Bulunan eşya kaydeder (fotoğraf, kategori, konum, tarih) |
 | İlanının durumunu görür ("görevli kontrolü bekleniyor") | Arama yapar, tüm ilanları ve ilan başına ilk 3 adayı görür |
 | Onaylanan eşyasını görür | Eşleşmeyi onaylar / reddeder, eşyayı "teslim edildi" yapar |
-| E-posta bildirimi alır | |
+| E-posta bildirimi alır | Yanlış onayı geri alır, elenen adayı geri getirir, gitmeyen e-postayı yeniden gönderir |
+| İlanını kapatır, kapalı ilanını siler | Aday çıkmayan ilanı, aramada bulduğu eşyayla kendisi eşleştirir |
 
 ## 3. Modüller ve Teknolojiler
 
 | Aşama | Açıklama | Teknolojiler |
 |---|---|---|
 | 1. Kayıt | Bulunan eşya ve kayıp ilanı formları, görsel yükleme | FastAPI, Pydantic, Pillow |
-| 2. Ön işleme | Boyutlandırma, EXIF yön düzeltme | OpenCV / Pillow |
+| 2. Ön işleme | Boyutlandırma, EXIF yön düzeltme, listeler için küçük kopya | Pillow |
 | 3. Metin–görüntü embedding | Tarif ↔ fotoğraf aynı uzayda; Türkçe tarif için çok dilli model | OpenCLIP (`xlm-roberta-base-ViT-B-32`) |
-| 4. Görsel benzerlik | Fotoğraf ↔ fotoğraf ince ayrıntı benzerliği | DINOv2 (`dinov2_vitb14`) |
+| 4. Görsel benzerlik | Fotoğraf ↔ fotoğraf ince ayrıntı benzerliği | DINOv2 (`facebook/dinov2-base`) |
 | 5. OCR | Eşya üzerindeki marka / yazı tespiti ve temizleme | EasyOCR (`tr`, `en`), regex, rapidfuzz |
 | 6. Veritabanı | Kullanıcılar, kayıtlar, embedding'ler (BLOB), OCR, eşleşmeler, bildirimler | SQLite, SQLAlchemy |
-| 7. Arama + skor | Vektör benzerliği + OCR eşleşmesi + tarih/kategori filtresi → tek skor | NumPy (kosinüs) |
+| 7. Arama + skor | Vektör benzerliği + OCR eşleşmesi + tarih ve kategori kuralı → tek skor | NumPy (kosinüs) |
 | 8. Otomatik eşleştirme | Yeni bulunan eşya → açık ilanlar; eşiği geçen eşleşme kaydedilir | FastAPI BackgroundTasks |
 | 9. Bildirim | Eşleşme olunca ilan sahibine e-posta | `smtplib`, Mailpit (geliştirme) |
 | 10. Kimlik doğrulama | Kullanıcı / görevli rolleri, oturum | Starlette SessionMiddleware, bcrypt |
@@ -80,8 +81,15 @@ flowchart LR
 skor = w_dino·sim_dino + w_clip_img·sim_clip_img + w_clip_txt·sim_clip_txt + w_ocr·sim_ocr
 ```
 
-- Önce **filtre**: bulunma tarihi ≥ kayıp tarih aralığının başı; kategori girilmişse aynı kategori.
-- Eksik sinyalin ağırlığı diğerlerine dağıtılır (tarif yoksa `w_clip_txt = 0`).
+- Her benzerlik önce `ranges` sınırlarıyla 0-1 arasına çekilir. Eksik sinyalin ağırlığı diğerlerine dağıtılır (tarif yoksa `w_clip_txt = 0`).
+- **Tarih:** En erken kayıp tarihinden önce bulunan eşya karşılaştırılmaz.
+- **Kategori:** İlan ve eşya farklı kategoride kaydedildiyse skordan 0,10 düşülür; kategoriyi yanlış seçen kişinin eşyası
+  gözden kaçmaz.
+- **Görevlinin araması:** Puanı 0,15'in altındaki eşyalar gösterilmez; seçilen kategoridekiler ve ilanın kendi
+  kategorisindekiler ise puanı ne olursa olsun listelenir. İlandan arama önce ilanın kategorisini açar.
+- **Uzun tarif:** CLIP yaklaşık 40 kelimeden sonrasını görmediği için tarif 35 kelimelik, üst üste binen parçalara
+  bölünür; en iyi parça sayılır.
+- **Yazı:** Fotoğraftaki her yazı dört yönde okunur, emin olunan okumalar saklanır. Tarifte yazıdan söz edilmemesi puan düşürmez.
 - Ağırlıklar ve otomatik eşleşme eşiği `configs/default.yaml` içinde; test setiyle ayarlanır.
 
 ### Otomatik eşleşme ve e-posta akışı
@@ -90,8 +98,11 @@ skor = w_dino·sim_dino + w_clip_img·sim_clip_img + w_clip_txt·sim_clip_txt + 
 2. Arka planda tüm **açık** ilanlarla skor hesaplanır.
 3. Eşiği geçen her ilan için `matches` kaydı (`suggested`) açılır. Kullanıcı yalnızca
    "görevli kontrolü bekleniyor" yazısını görür.
-4. Görevli ilk 3 adaydan birini eşleştirince kullanıcıya "Eşyanızı teslim alabilirsiniz" e-postası gider.
-5. Aynı ilan–eşya çifti için ikinci kez e-posta gitmez (`notifications` tablosu).
+4. Görevli ilk 3 adaydan birini eşleştirince kullanıcıya "Eşyanızı teslim alabilirsiniz" e-postası gider. Doğru eşya
+   aday olmadıysa görevli ilandaki "Depoda ara" ile bulup aynı düğmeyle eşleştirir.
+5. Aynı onay için ikinci kez e-posta gitmez (`notifications` tablosu); geri alınıp yeniden eşleştirilirse gider.
+   Gönderilemezse görevli "Yeniden gönder"i görür.
+6. Görevli onayı geri alırsa kişiye düzeltme e-postası gider, ilan yeniden açılır ve bu arada gelen kayıtlarla da karşılaştırılır.
 
 Ters yön de çalışır: yeni ilan verildiğinde mevcut bulunan eşyalarla hemen karşılaştırılır, adaylar görevliye düşer.
 
@@ -104,8 +115,8 @@ Ters yön de çalışır: yeni ilan verildiğinde mevcut bulunan eşyalarla heme
 | `lost_reports` | id, user_id → users, description, category, location, lost_from, lost_to, image_path (boş olabilir), status (`open` / `matched` / `closed`), created_at |
 | `embeddings` | id, owner_type (`found` / `lost`), owner_id, kind (`clip_img` / `clip_txt` / `dino`), dim, vector (BLOB) |
 | `ocr_texts` | id, owner_type, owner_id, raw_text, clean_text, confidence |
-| `matches` | id, lost_report_id, found_item_id, score, breakdown (JSON), status (`suggested` / `confirmed` / `rejected`), created_at |
-| `notifications` | id, user_id, match_id, kind (`match_found` / `match_confirmed`), sent_at, error |
+| `matches` | id, lost_report_id, found_item_id, score, breakdown (JSON), status (`suggested` / `confirmed` / `rejected` görevli eledi / `dropped` başka onay yüzünden düştü), created_at |
+| `notifications` | id, user_id, match_id, kind (`match_confirmed` / `match_cancelled`), sent_at, error |
 
 ## 6. Klasör yapısı
 
@@ -114,13 +125,14 @@ kayip-esya-eslestirme/
 ├── src/lostfound/
 │   ├── config.py            # .env + configs/default.yaml
 │   ├── logging_setup.py
-│   ├── db/                  # SQLAlchemy modelleri, oturum, repository
-│   ├── auth/                # şifre hash, oturum, rol kontrolü
+│   ├── images.py            # fotoğraf doğrulama, kaydetme, küçük kopya
+│   ├── db/                  # SQLAlchemy modelleri, oturum
+│   ├── auth/                # şifre hash, kullanıcılar, hatalı giriş sınırı
 │   ├── embeddings/          # clip_encoder.py, dino_encoder.py
 │   ├── ocr/                 # reader.py, postprocess.py
-│   ├── matching/            # scorer.py, search.py, auto_match.py
-│   ├── notify/              # mailer.py, e-posta şablonları
-│   └── web/                 # main.py, routers/, templates/, static/
+│   ├── matching/            # extractor.py, scorer.py, search.py, store.py, service.py
+│   ├── notify/              # mailer.py, service.py, e-posta şablonu
+│   └── web/                 # main.py, deps.py, routers/, templates/, static/, tailwind.css
 ├── scripts/                 # seed_demo.py, create_staff.py, evaluate.py
 ├── tests/
 ├── configs/default.yaml
@@ -128,7 +140,8 @@ kayip-esya-eslestirme/
 ├── docs/PLAN.md
 ├── Dockerfile
 ├── docker-compose.yml       # app + mailpit
-├── requirements.txt
+├── requirements.txt         # testler için ayrıca requirements-dev.txt
+├── package.json             # yalnızca CSS derlemek için
 ├── .env.example
 └── README.md
 ```
@@ -140,8 +153,8 @@ kayip-esya-eslestirme/
 | **Pzt 21** | Kurulum | Repo iskeleti, venv, `requirements.txt`, `.gitignore`, `.env.example`, README taslağı; Docker Desktop + WSL2 kurulu; boş FastAPI uygulaması container'da açılıyor. Akşam: 15–20 eşyanın fotoğrafları (her eşya için 2 farklı ortam) |
 | **Sal 22** | Model katmanı | `clip_encoder`, `dino_encoder`, `ocr/reader` çalışıyor; `scripts/evaluate.py` test setinde Recall@1/5 basıyor; çok dilli CLIP ile Türkçe tarif denendi |
 | **Çar 23** | Veri + eşleştirme + e-posta | SQLite şeması, kayıt anında embedding/OCR, `scorer` + arama; ağırlık ve eşik `evaluate.py` ile ayarlandı; otomatik eşleştirme, Mailpit'e düşen e-posta |
-| **Per 24** | Arayüz + roller + Docker | Giriş / kayıt, kullanıcı paneli (ilan ver, ara, eşleşmelerim), görevli paneli (eşya ekle, eşleşme onayla, teslim et), Tailwind ile düzgün görünüm. Akşam: `Dockerfile` + `docker-compose.yml` (app + Mailpit) ilk kez ayağa kalkıyor |
-| **Cum 25** | Teslim | Sabah: kod incelemesi + hata düzeltme, temel testler, demo seed verisi. Öğlen: `docker compose up` ile sıfırdan uçtan uca demo. Öğleden sonra: README (kurulum, ekran görüntüleri, Recall@k sonuçları) + sunum; son PR `main`'e birleşir |
+| **Per 24** | Arayüz + roller + Docker | Giriş / kayıt, kullanıcı paneli (ilan ver, ilanlarım), görevli paneli (eşya ekle, ara, eşleşme onayla, teslim et), Tailwind ile düzgün görünüm. Akşam: `Dockerfile` + `docker-compose.yml` (app + Mailpit) ilk kez ayağa kalkıyor |
+| **Cum 25** | Teslim | Sabah: kod incelemesi + hata düzeltme, temel testler, demo seed verisi. Öğlen: `docker compose up` ile sıfırdan uçtan uca demo. Öğleden sonra: README (kurulum, ekran görüntüleri, Recall@k sonuçları); son PR `main`'e birleşir |
 
 Cuma akşamı proje **bitmiş** olur; sonraya iş bırakılmaz. Her gün kendi branch'inde (`feat/kurulum`,
 `feat/modeller`, ...) ilerler, gün sonunda PR ile `main`'e birleşir.
@@ -164,28 +177,33 @@ Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kay
 
 | Rol | Sayfa / uç | İş |
 |---|---|---|
-| Herkes | `GET/POST /login`, `/register`, `/logout` | Giriş, kayıt |
+| Herkes | `GET /`, `GET/POST /login`, `/register`, `POST /logout` | Tanıtım, giriş, kayıt, çıkış |
 | Kullanıcı | `GET/POST /lost/new` | Kayıp ilanı ver |
-| Görevli | `GET/POST /staff/search` | Fotoğraf ve/veya tarifle arama |
 | Kullanıcı | `GET /me/reports` | Kendi ilanları ve durumları |
-| Görevli | `GET/POST /staff/found/new` | Bulunan eşya kaydı → otomatik eşleştirme |
-| Görevli | `GET /staff/matches` | Önerilen eşleşmeler, onay / ret |
-| Görevli | `POST /staff/matches/{id}/undo` | Yanlış eşleştirmeyi geri al |
+| Kullanıcı | `POST /lost/{id}/close`, `/delete` | İlanı kapat, kapalı ilanı sil |
+| Görevli | `GET /staff/matches` | Teslim bekleyenler ve ilan başına ilk 3 aday |
+| Görevli | `POST /staff/matches/{id}/confirm`, `/reject` | "Bununla eşleştir", "Bu eşya değil" |
+| Görevli | `POST /staff/matches` | Aramada bulunan eşyayı ilanla eşleştir |
+| Görevli | `POST /staff/matches/{id}/undo`, `/mail` | Yanlış eşleştirmeyi geri al, e-postayı yeniden gönder |
+| Görevli | `GET /staff/found`, `GET/POST /staff/found/new` | Eşya listesi; yeni kayıt → otomatik eşleştirme |
 | Görevli | `POST /staff/found/{id}/returned` | Teslim edildi |
+| Görevli | `GET /staff/reports`, `POST /staff/reports/{id}/restore` | Tüm ilanlar, elenen adayları geri getir |
+| Görevli | `GET/POST /staff/search` | Fotoğraf ve/veya tarifle arama; `?report={id}` ile ilanın kendisiyle |
+| İzni olan | `GET /images/found/{id}`, `/images/lost/{id}` | Fotoğraflar; `small=1` küçük kopya |
 | Sistem | `GET /health` | Servis + model durumu |
 
 ## 9. Teknik notlar
 
-- **Türkçe tarif:** Standart CLIP İngilizce eğitildi; çok dilli `xlm-roberta-base-ViT-B-32` kullanılacak.
-- **OCR:** Eşya üzerindeki yazılar sahne metni (eğik, kavisli, küçük). EasyOCR bu tür metinde Tesseract'tan genelde iyi; zaman kısıtı yüzünden doğrudan EasyOCR ile başlanacak.
+- **Türkçe tarif:** Standart CLIP İngilizce eğitildi; çok dilli `xlm-roberta-base-ViT-B-32` kullanılıyor.
+- **OCR:** Eşya üzerindeki yazılar sahne metni (eğik, kavisli, küçük). EasyOCR bu tür metinde Tesseract'tan genelde iyi olduğu için o kullanılıyor.
 - **GPU:** Geliştirme makinesinde RTX 5070 Ti var; PyTorch'un CUDA 12.8+ derlemesi gerekiyor. Docker imajı CPU sürümüyle kurulur (her makinede çalışsın).
-- **Model ağırlıkları** imaja gömülmez; ilk çalıştırmada indirilip `model-cache` volume'unda saklanır.
+- **Model ağırlıkları** imaja gömülmez; ilk çalıştırmada indirilip `model-cache` volume'unda saklanır; sonraki açılışlarda internet gerekmez.
 - **E-posta:** SMTP bilgileri `.env`'de. Gmail için uygulama şifresi gerekir; demo Mailpit ile yapılır (gönderilen postalar `localhost:8025`'te görünür).
-- **Gizlilik:** Repo public. Gerçek kişilere ait fotoğraf, e-posta adresi ve `.env` repoya girmez; demo verisi kendi eşyalarımızdan.
+- **Gizlilik:** Repo public. Gerçek kişilere ait fotoğraf, e-posta adresi ve `.env` repoya girmez; demo ve test seti yapay görsellerden oluşur.
 
 ## 10. Başarı ölçütleri
 
-- Fotoğrafla aramada doğru eşya **ilk 5 sonuçta ≥ %80** (Recall@5).
-- Tarifle aramada Recall@10 ölçülüp raporlanır.
-- Bulunan eşya eklendikten sonra eşleşen ilanın sahibine e-posta birkaç saniye içinde düşer.
+- Fotoğrafla aramada doğru eşya **ilk 5 sonuçta ≥ %80** (Recall@5). Yapay test setinde: ilk 3'te %100, ilk sırada %80.
+- Tarifle aramada başarı ölçülüp raporlanır. Yapay test setinde: ilk 3'te %100, ilk sırada %93.
+- Görevli eşleştirince ilan sahibine e-posta birkaç saniye içinde düşer.
 - `docker compose up` ile sıfır kurulumla çalışan demo.
