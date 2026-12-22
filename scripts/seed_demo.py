@@ -20,9 +20,8 @@ from lostfound.matching.service import process_found_item, process_lost_report  
 
 DATA = ROOT / "data" / "eval"
 
-# demo hesapları
+# demo görevli hesabı
 STAFF = ("gorevli@example.com", "Demo Görevli")
-MEMBER = ("kullanici@example.com", "Demo Kullanıcı")
 PASSWORD = "demo-sifre-1"
 
 ITEMS = {
@@ -44,6 +43,7 @@ ITEMS = {
 }
 # önce ilan verilir, eşya sonra bulunur; adaylar görevlinin Eşleşmeler sayfasına düşer
 REPORTS = {"04": True, "10": True, "11": False}  # id: fotoğraf var mı
+REPORT_EMAIL = "kullanici@example.com"
 
 
 def main() -> None:
@@ -57,14 +57,13 @@ def main() -> None:
         if db.scalar(select(func.count(FoundItem.id))) or find_user(db, STAFF[0]):
             sys.exit("Veritabanında kayıt var, demo verisi eklenmedi.")
         get_extractor()  # modeller yüklenmeden karşılaştırma yapılmaz
-        staff = create_user(db, *STAFF, PASSWORD, role="staff")
-        member = create_user(db, *MEMBER, PASSWORD)
+        staff = create_user(db, *STAFF, PASSWORD)
         for key, with_photo in REPORTS.items():
             row = rows[key]
             image = open_upload((DATA / row["sahip"]).read_bytes()) if with_photo else None
             day = date.today() - timedelta(days=7)
             report = LostReport(
-                user_id=member.id,
+                email=REPORT_EMAIL,
                 description=row["tarif"],
                 category=ITEMS[key][1],
                 lost_from=day,
@@ -89,7 +88,7 @@ def main() -> None:
             ids.append(item.id)
     for item_id in ids:
         process_found_item(item_id)
-    print(f"{len(ids)} eşya ve {len(REPORTS)} ilan eklendi. Hesaplar bu dosyanın başında.")
+    print(f"{len(ids)} eşya ve {len(REPORTS)} ilan eklendi. Görevli hesabı bu dosyanın başında.")
 
 
 if __name__ == "__main__":

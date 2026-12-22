@@ -1,6 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import func, select
-from sqlalchemy.orm import contains_eager, joinedload, selectinload
+from sqlalchemy.orm import contains_eager, selectinload
 
 from lostfound.config import get_scoring_config
 from lostfound.db.models import OTHER, FoundItem, LostReport, Match
@@ -9,7 +9,10 @@ from lostfound.matching.extractor import can_extract, get_extractor
 from lostfound.matching.scorer import Features
 from lostfound.matching.search import search_items
 from lostfound.matching.service import (
+    can_delete,
+    close_report,
     confirm_match,
+    delete_report,
     mark_returned,
     match_by_hand,
     process_found_item,
@@ -64,7 +67,7 @@ def matches(request: Request, user: Staff, db: DbSession, page: int = 1):
         )
         query = query.options(
             contains_eager(Match.found_item),
-            contains_eager(Match.lost_report).joinedload(LostReport.user),
+            contains_eager(Match.lost_report),
             selectinload(Match.notifications),
         )
         return list(db.scalars(query.order_by(Match.score.desc())))
@@ -100,7 +103,7 @@ def _get_match(db: DbSession, match_id: int, status: str) -> Match:
 def _confirmed(request: Request, db: DbSession, match: Match):
     """Onaydan sonra e-postanın gidip gitmediğini söyler."""
     if was_sent(db, match, "match_confirmed"):
-        flash = f"{match.found_item.title} eşleştirildi, {match.lost_report.user.name} e-postayla haberdar edildi."
+        flash = f"{match.found_item.title} eşleştirildi, {match.lost_report.email} adresine e-posta gönderildi."
     else:
         flash = f"{match.found_item.title} eşleştirildi ama e-posta gönderilemedi. Aşağıdan yeniden deneyin."
     return redirect(request, "/staff/matches", flash)
@@ -140,7 +143,7 @@ def match_undo(request: Request, match_id: int, user: Staff, db: DbSession):
         raise HTTPException(409, "Teslim edilmiş eşyanın eşleşmesi geri alınamaz.")
     flash = "Eşleşme geri alındı, ilan yeniden açık."
     if was_sent(db, match, "match_confirmed") and not was_sent(db, match, "match_cancelled"):
-        flash += f" E-posta gönderilemedi, {match.lost_report.user.email} adresine siz haber verin."
+        flash += f" E-posta gönderilemedi, {match.lost_report.email} adresine siz haber verin."
     return redirect(request, "/staff/matches", flash)
 
 
@@ -216,24 +219,42 @@ def found_returned(request: Request, item_id: int, user: Staff, db: DbSession):
 @router.get("/reports")
 def reports(request: Request, user: Staff, db: DbSession, page: int = 1):
     query = select(LostReport).order_by(LostReport.status.desc(), LostReport.id.desc())
-    query = query.options(joinedload(LostReport.user), selectinload(LostReport.matches))
-    return render(request, "staff_reports.html", user, **paginate(db, query, page))
+    query = query.options(selectinload(LostReport.matches))
+    return render(request, "staff_reports.html", user, can_delete=can_delete, **paginate(db, query, page))
+
+
+def _get_report(db: DbSession, report_id: int) -> LostReport:
+    report = db.get(LostReport, report_id)
+    if report is None:
+        raise HTTPException(404, "İlan bulunamadı.")
+    return report
 
 
 @router.post("/reports/{report_id}/restore")
 def report_restore(request: Request, report_id: int, user: Staff, db: DbSession):
-    report = db.get(LostReport, report_id)
-    if report is None:
-        raise HTTPException(404, "İlan bulunamadı.")
-    count = restore_rejected(db, report)
+    count = restore_rejected(db, _get_report(db, report_id))
     flash = f"{count} aday geri getirildi." if count else "Geri getirilecek uygun aday yok."
     return redirect(request, "/staff/matches", flash)
 
 
+@router.post("/reports/{report_id}/close")
+def report_close(request: Request, report_id: int, user: Staff, db: DbSession):
+    """İlanının adresini kaybeden kişi için görevli kapatır."""
+    closed = close_report(db, _get_report(db, report_id))
+    return redirect(request, "/staff/reports", "İlan kapatıldı." if closed else "Bu ilan artık açık değil.")
+
+
+@router.post("/reports/{report_id}/delete")
+def report_delete(request: Request, report_id: int, user: Staff, db: DbSession):
+    report = _get_report(db, report_id)
+    if not can_delete(report):
+        raise HTTPException(409, "Yalnızca teslim edilmemiş, kapalı ilanlar silinebilir.")
+    delete_report(db, report)
+    return redirect(request, "/staff/reports", "İlan silindi.")
+
+
 def _open_report(db: DbSession, report_id: int) -> LostReport:
-    report = db.get(LostReport, report_id)
-    if report is None:
-        raise HTTPException(404, "İlan bulunamadı.")
+    report = _get_report(db, report_id)
     if report.status != "open":
         raise HTTPException(409, "Bu ilan artık açık değil.")
     return report
@@ -254,7 +275,7 @@ def _show_results(
         form=form,
         report=report,
         results=search_items(db, query, form.get("category") or None, report.category if report else None),
-        reports=[] if report else list(db.scalars(open_reports.options(joinedload(LostReport.user)))),
+        reports=[] if report else list(db.scalars(open_reports)),
         rejected={m.found_item_id for m in report.matches if m.status == "rejected"} if report else set(),
     )
 

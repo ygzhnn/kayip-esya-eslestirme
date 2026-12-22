@@ -37,7 +37,7 @@
           <label class="label" for="report_id">Hangi ilanla eşleştirilecek?</label>
           <select class="field" id="report_id" name="report_id" required>
             <option value="">İlan seçin</option>
-            {% for o in reports %}<option value="{{ o.id }}">{{ o.user.name }}, {{ o.category }}, {{ o.lost_from|tarih }}{% if o.description %}: {{ o.description|truncate(60) }}{% endif %}</option>{% endfor %}
+            {% for o in reports %}<option value="{{ o.id }}">{{ o.email }}, {{ o.category }}, {{ o.lost_from|tarih }}{% if o.description %}: {{ o.description|truncate(60) }}{% endif %}</option>{% endfor %}
           </select>
           <p class="mt-1.5 text-sm text-soft">Eşyanın sahibi belliyse ilanını seçip eşyanın altındaki düğmeye basın.</p>
         </form>
@@ -67,7 +67,7 @@
                 {% if i.id in rejected %}<p class="mt-1 text-sm text-red-800">Bu ilan için daha önce elendi</p>{% endif %}
               {% endif %}
               <details class="mt-auto pt-3"><summary class="text-sm font-medium text-pine">Puan ayrıntısı</summary><div class="pt-3">{{ ui.breakdown(r.breakdown) }}</div></details>
-              {% if report or reports %}<button class="btn btn-main mt-4 w-full" form="match" name="item_id" value="{{ i.id }}" data-confirm="{{ i.title }}, {% if report %}{{ report.user.name }} adlı kişiye{% else %}seçtiğiniz ilanın sahibine{% endif %} ait olarak onaylansın mı? Kendisine e-posta gidecek.">Bununla eşleştir</button>{% endif %}
+              {% if report or reports %}<button class="btn btn-main mt-4 w-full" form="match" name="item_id" value="{{ i.id }}" data-confirm="{{ i.title }} {{ 'bu' if report else 'seçtiğiniz' }} ilanla eşleştirilsin mi? {{ report.email ~ ' adresine' if report else 'İlan sahibine' }} e-posta gidecek.">Bununla eşleştir</button>{% endif %}
             </div>
           </li>
         {% endfor %}

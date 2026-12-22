@@ -14,7 +14,7 @@
     {{ ui.category_note(i, m.lost_report) }}
     <div class="mt-4">{{ ui.breakdown(m.breakdown) }}</div>
     <div class="mt-auto grid gap-2 pt-5">
-      <form method="post" action="/staff/matches/{{ m.id }}/confirm" data-confirm="{{ i.title }}, {{ m.lost_report.user.name }} adlı kişiye ait olarak onaylansın mı? Kendisine e-posta gidecek." data-busy="E-posta gönderiliyor…"><button class="btn btn-main w-full">Bununla eşleştir</button></form>
+      <form method="post" action="/staff/matches/{{ m.id }}/confirm" data-confirm="{{ i.title }} bu ilanla eşleştirilsin mi? {{ m.lost_report.email }} adresine e-posta gidecek." data-busy="E-posta gönderiliyor…"><button class="btn btn-main w-full">Bununla eşleştir</button></form>
       <form method="post" action="/staff/matches/{{ m.id }}/reject"><button class="btn btn-plain w-full">Bu eşya değil</button></form>
     </div>
   </div>
@@ -51,17 +51,19 @@
 </div>
 {{ ui.pager(page, pages) }}
 {% if confirmed %}
-  <h2 class="mt-12 mb-4 text-2xl">Teslim bekleyenler</h2>
+  <h2 class="mt-12 text-2xl">Teslim bekleyenler</h2>
+  <p class="mt-1.5 mb-4 text-soft">Eşyayı vermeden önce gelen kişiye teslim kodunu sorun.</p>
   <ul class="divide-y divide-line rounded-2xl bg-white px-5">
     {% for m in confirmed %}
       <li class="flex flex-wrap items-center gap-4 py-4">
         <img class="size-16 rounded-lg object-cover" src="{{ photo_url(m.found_item) }}" alt="">
-        <div class="min-w-48 flex-1"><p class="font-semibold">{{ m.found_item.title }}</p><p class="text-sm text-soft">{{ m.lost_report.user.name }}, {{ m.lost_report.user.email }}</p>
+        <div class="min-w-48 flex-1"><p class="font-semibold">{{ m.found_item.title }}</p><p class="text-sm">Teslim kodu <strong class="tracking-wider tabular-nums">{{ m.lost_report.pickup_code }}</strong></p>
+          <p class="text-sm text-soft wrap-anywhere">{{ m.lost_report.email }}</p>
           {% set mail = m.notifications|selectattr("kind", "equalto", "match_confirmed")|first %}
           {% if mail and mail.sent_at %}<p class="text-sm text-soft">E-posta gönderildi, {{ mail.sent_at.strftime("%d.%m.%Y %H:%M") }}</p>
           {% else %}<p class="text-sm text-red-800">E-posta gönderilemedi.</p>
             <form method="post" action="/staff/matches/{{ m.id }}/mail" data-busy="Gönderiliyor…"><button class="text-sm font-semibold text-pine underline underline-offset-4">Yeniden gönder</button></form>{% endif %}</div>
-        <form method="post" action="/staff/matches/{{ m.id }}/undo" data-confirm="Eşleşme geri alınsın mı? İlan yeniden açılır, kişiye haber verilir." data-busy="Geri alınıyor…"><button class="btn btn-plain">Geri al</button></form>
+        <form method="post" action="/staff/matches/{{ m.id }}/undo" data-confirm="Eşleşme geri alınsın mı? İlan yeniden açılır, {{ m.lost_report.email }} adresine haber verilir." data-busy="Geri alınıyor…"><button class="btn btn-plain">Geri al</button></form>
         <form method="post" action="/staff/found/{{ m.found_item.id }}/returned" data-confirm="{{ m.found_item.title }} teslim edildi mi? Bu işlem geri alınamaz."><button class="btn btn-plain">Teslim edildi</button></form>
       </li>
     {% endfor %}

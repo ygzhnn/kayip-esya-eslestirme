@@ -17,8 +17,8 @@ templates = Environment(loader=FileSystemLoader(Path(__file__).parent / "templat
 MESSAGES = {
     "match_confirmed": (
         "Eşyanızı teslim alabilirsiniz",
-        "Görevli, bulunan eşyanın ilanınızla eşleştiğini onayladı. Kimliğinizle kayıp eşya bürosuna gelerek "
-        "eşyanızı teslim alabilirsiniz.",
+        "Görevli, bulunan eşyanın ilanınızla eşleştiğini onayladı. Kayıp eşya bürosuna gelip görevliye "
+        "aşağıdaki teslim kodunu söyleyerek eşyanızı alabilirsiniz.",
     ),
     "match_cancelled": (
         "Eşleşme geri alındı",
@@ -38,16 +38,18 @@ def notify(db: Session, match: Match, kind: str) -> bool:
     record = db.scalar(select(Notification).where(Notification.match_id == match.id, Notification.kind == kind))
     if record and record.sent_at:
         return True
-    user, item = match.lost_report.user, match.found_item
+    report, item = match.lost_report, match.found_item
     subject, message = MESSAGES[kind]
-    record = record or Notification(user_id=user.id, match_id=match.id, kind=kind)
-    url = f"{get_settings().base_url}/me/reports"
+    record = record or Notification(match_id=match.id, kind=kind)
+    url = f"{get_settings().base_url}/lost/{report.token}"
+    code = report.pickup_code if kind == "match_confirmed" else None
     try:
         html = templates.get_template("match.html").render(
-            subject=subject, message=message, name=user.name, item=item, url=url
+            subject=subject, message=message, code=code, item=item, url=url
         )
-        text = f"Merhaba {user.name},\n\n{message}\n\n{item.title}, {item.location}\n\n{url}\n"
-        send_mail(user.email, subject, text, html, small_copy(item.image_path).read_bytes())
+        parts = ["Merhaba,", message, f"Teslim kodu: {code}" if code else "", f"{item.title}, {item.location}", url]
+        text = "\n\n".join(p for p in parts if p) + "\n"
+        send_mail(report.email, subject, text, html, small_copy(item.image_path).read_bytes())
         record.sent_at, record.error = datetime.now(), None
         log.info("E-posta gönderildi: eşleşme %s (%s)", match.id, kind)
     except Exception as e:  # e-posta gitmese de eşleşme kaybolmasın

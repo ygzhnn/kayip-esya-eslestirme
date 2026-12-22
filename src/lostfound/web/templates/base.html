@@ -18,21 +18,18 @@
         <img src="/static/icon.svg" alt="" class="size-7">Kayıp Eşya
       </a>
       {% if user %}
-        {% set links = [("/staff/matches", "Eşleşmeler"), ("/staff/found", "Eşyalar"), ("/staff/reports", "İlanlar"), ("/staff/search", "Ara")] if user.role == "staff" else [("/me/reports", "İlanlarım")] %}
+        {% set links = [("/staff/matches", "Eşleşmeler"), ("/staff/found", "Eşyalar"), ("/staff/reports", "İlanlar"), ("/staff/search", "Ara")] %}
         <nav class="order-last -mx-3 flex w-full overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">
           {% for url, text in links %}
             <a class="nav" href="{{ url }}" {% if request.url.path == url %}aria-current="page"{% endif %}>{{ text }}</a>
           {% endfor %}
         </nav>
         <div class="ml-auto flex items-center gap-4">
-          <span class="hidden text-soft md:inline">{{ user.name }}{% if user.role == "staff" %}, görevli{% endif %}</span>
+          <span class="hidden text-soft md:inline">{{ user.name }}</span>
           <form method="post" action="/logout"><button class="font-medium text-soft hover:text-ink">Çıkış</button></form>
         </div>
       {% else %}
-        <div class="ml-auto flex items-center gap-1 sm:gap-2">
-          <a class="nav px-2 sm:px-3" href="/login">Giriş yap</a>
-          <a class="btn btn-main px-3 sm:px-4" href="/register">Hesap aç</a>
-        </div>
+        <a class="nav ml-auto" href="/login" {% if request.url.path == "/login" %}aria-current="page"{% endif %}>Görevli girişi</a>
       {% endif %}
     </div>
   </header>

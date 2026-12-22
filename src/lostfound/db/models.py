@@ -1,3 +1,4 @@
+import secrets
 from datetime import date, datetime
 
 from sqlalchemy import JSON, ForeignKey, LargeBinary, String, UniqueConstraint
@@ -24,13 +25,14 @@ class Base(DeclarativeBase):
 
 
 class User(Base):
+    """Görevli hesabı; ilan verenin hesabı yoktur."""
+
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True)
     name: Mapped[str] = mapped_column(String(100))
     password_hash: Mapped[str]
-    role: Mapped[str] = mapped_column(String(10), default="user")  # user / staff
     created_at: Mapped[datetime] = mapped_column(default=datetime.now)
 
 
@@ -55,7 +57,9 @@ class LostReport(Base):
     __tablename__ = "lost_reports"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    email: Mapped[str] = mapped_column(String(254))
+    # ilanın gizli adresi; bilen kişi ilanın sahibi sayılır
+    token: Mapped[str] = mapped_column(String(32), unique=True, default=lambda: secrets.token_hex(16))
     description: Mapped[str] = mapped_column(default="")
     category: Mapped[str] = mapped_column(String(40))
     location: Mapped[str] = mapped_column(String(150), default="")
@@ -65,8 +69,12 @@ class LostReport(Base):
     status: Mapped[str] = mapped_column(String(10), default="open")  # open / matched / closed
     created_at: Mapped[datetime] = mapped_column(default=datetime.now)
 
-    user: Mapped[User] = relationship()
     matches: Mapped[list["Match"]] = relationship(back_populates="lost_report", order_by="Match.score.desc()")
+
+    @property
+    def pickup_code(self) -> str:
+        """Onay e-postasında yazar, görevli eşyayı vermeden önce sorar."""
+        return self.token[:6].upper()
 
 
 class Embedding(Base):
@@ -116,7 +124,6 @@ class Notification(Base):
     __table_args__ = (UniqueConstraint("match_id", "kind"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"))
     kind: Mapped[str] = mapped_column(String(20))  # match_confirmed / match_cancelled
     sent_at: Mapped[datetime | None]
