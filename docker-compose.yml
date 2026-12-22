@@ -1,8 +1,9 @@
 services:
   app:
     build: .
+    # yalnızca bu bilgisayardan açılır, ağdakiler giremez
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     env_file:
       - .env
     environment:
@@ -17,8 +18,8 @@ services:
   mailpit:
     image: axllent/mailpit
     ports:
-      - "8025:8025"
-      - "1025:1025"
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
 
 volumes:
   model-cache:

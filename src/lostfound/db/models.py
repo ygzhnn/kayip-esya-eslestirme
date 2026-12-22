@@ -102,7 +102,7 @@ class Match(Base):
     found_item_id: Mapped[int] = mapped_column(ForeignKey("found_items.id"))
     score: Mapped[float]
     breakdown: Mapped[dict] = mapped_column(JSON)
-    status: Mapped[str] = mapped_column(String(10), default="suggested")  # suggested / confirmed / rejected
+    status: Mapped[str] = mapped_column(String(10), default="suggested")  # suggested / confirmed / rejected / dropped
     created_at: Mapped[datetime] = mapped_column(default=datetime.now)
 
     lost_report: Mapped[LostReport] = relationship(back_populates="matches")
@@ -118,6 +118,6 @@ class Notification(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"))
-    kind: Mapped[str] = mapped_column(String(20))  # match_found / match_confirmed
+    kind: Mapped[str] = mapped_column(String(20))  # match_confirmed / match_cancelled
     sent_at: Mapped[datetime | None]
     error: Mapped[str | None]

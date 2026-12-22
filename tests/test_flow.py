@@ -1,10 +1,16 @@
+import io
+import ssl
 from datetime import date, timedelta
+from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import select
 
 from lostfound.config import get_settings
 from lostfound.db.models import Embedding, FoundItem, LostReport, Match, Notification
+from lostfound.matching import service as matching_service
+from lostfound.notify import mailer
 from lostfound.notify import service as notify_service
 from lostfound.web.main import app
 from tests.conftest import PASSWORD, photo
@@ -114,7 +120,13 @@ def test_mail_failure_keeps_match(login, db, monkeypatch):
     db.refresh(match)
     assert match.status == "confirmed"
     assert db.scalars(select(Notification)).one().error == "sunucu yok"
-    assert "E-posta gönderilemedi" in staff.get("/staff/matches").text
+    assert "Yeniden gönder" in staff.get("/staff/matches").text
+    assert "yine gönderilemedi" in staff.post(f"/staff/matches/{match.id}/mail").text
+
+    sent = []
+    monkeypatch.setattr(notify_service, "send_mail", lambda to, *_: sent.append(to))
+    assert "Yeniden gönder" not in staff.post(f"/staff/matches/{match.id}/mail").text
+    assert sent == ["ali@example.com"]
 
 
 def test_roles_and_ownership(login, db, outbox):
@@ -207,3 +219,90 @@ def test_register_and_login():
     assert "bir hesap var" in client.post("/register", data=form).text
     assert client.post("/login", data={"email": form["email"], "password": "yanlis-sifre"}).status_code == 400
     assert client.post("/login", data={"email": "ayse@example.com", "password": PASSWORD}).status_code == 200
+
+
+def test_undo_wrong_match(login, db, outbox):
+    ali, veli = login("ali@example.com"), login("veli@example.com")
+    staff = login("gorevli@example.com", "staff")
+    add_report(ali), add_report(veli), add_item(staff), add_item(staff)
+    matches = {(m.lost_report_id, m.found_item_id): m for m in db.scalars(select(Match))}
+    wrong = matches[1, 1]
+    staff.post(f"/staff/matches/{matches[2, 2].id}/reject")
+    staff.post(f"/staff/matches/{wrong.id}/confirm")
+    outbox.clear()
+
+    assert ali.post(f"/staff/matches/{wrong.id}/undo").status_code == 403
+    assert "geri alındı" in staff.post(f"/staff/matches/{wrong.id}/undo").text
+    assert outbox == [("ali@example.com", "Eşleşme geri alındı")]
+    db.expire_all()
+    # onayla düşenler döner, görevlinin elediği dönmez
+    assert {k: m.status for k, m in matches.items()} == {
+        (1, 1): "rejected",
+        (1, 2): "suggested",
+        (2, 1): "suggested",
+        (2, 2): "rejected",
+    }
+    assert ali.get("/images/found/1").status_code == 404
+    assert staff.post(f"/staff/matches/{wrong.id}/undo").status_code == 409
+
+
+def test_stale_confirm_is_refused(login, db, outbox):
+    ali, veli = login("ali@example.com"), login("veli@example.com")
+    staff = login("gorevli@example.com", "staff")
+    add_report(ali), add_report(veli), add_item(staff)
+    first, second = db.scalars(select(Match).order_by(Match.id)).all()
+    staff.post(f"/staff/matches/{first.id}/confirm")
+    assert second.status == "suggested"  # bu oturum eski durumu görüyor
+    assert matching_service.confirm_match(db, second) is False
+    assert len(outbox) == 1
+
+
+def test_closed_report_gets_no_candidates(login, db, outbox):
+    ali, staff = login("ali@example.com"), login("gorevli@example.com", "staff")
+    add_report(ali, "kırmızı"), add_item(staff)
+    ali.post("/lost/1/close")
+    db.add(Match(lost_report_id=1, found_item_id=1, score=0.9, breakdown={}))
+    db.commit()
+    assert "ali arıyor" not in staff.get("/staff/matches").text
+    assert staff.post("/staff/matches/1/confirm").status_code == 409
+    assert matching_service.match_lost_report(db, db.get(LostReport, 1)) == 0
+
+
+def test_startup_completes_interrupted_matching(login, db, outbox, monkeypatch):
+    with monkeypatch.context() as m:
+        m.setattr(matching_service, "match_found_item", lambda *_: 1 / 0)
+        add_report(login("ali@example.com"))
+        add_item(login("gorevli@example.com", "staff"))
+    assert db.scalars(select(Match)).all() == []
+    matching_service.process_pending()
+    matching_service.process_pending()
+    assert len(db.scalars(select(Match)).all()) == 1
+
+
+def test_huge_image_is_refused(login):
+    buffer = io.BytesIO()
+    Image.new("1", (8000, 8000)).save(buffer, "PNG")
+    files = {"photo": ("a.png", buffer.getvalue(), "image/png")}
+    data = {"category": "Diğer", "lost_from": TODAY}
+    assert "çözünürlüğü çok yüksek" in login("ali@example.com").post("/lost/new", data=data, files=files).text
+
+
+def test_login_is_throttled(login):
+    login("ali@example.com"), login("veli@example.com")
+    client = TestClient(app)
+    wrong = {"email": "ali@example.com", "password": "yanlis-sifre"}
+    assert [client.post("/login", data=wrong).status_code for _ in range(11)] == [400] * 10 + [429]
+    assert client.post("/login", data=wrong | {"password": PASSWORD}).status_code == 429
+    assert client.post("/login", data={"email": "veli@example.com", "password": PASSWORD}).status_code == 200
+
+
+def test_mail_server_certificate_is_checked(monkeypatch):
+    contexts = []
+
+    server = MagicMock()
+    server.__enter__.return_value.starttls = lambda context: contexts.append(context)
+    monkeypatch.setattr(mailer.smtplib, "SMTP", lambda *_, **__: server)
+    settings = get_settings().model_copy(update={"smtp_port": 587, "smtp_user": "a", "smtp_password": "b"})
+    monkeypatch.setattr(mailer, "get_settings", lambda: settings)
+    mailer.send_mail("ali@example.com", "Konu", "metin", "<p>metin</p>", b"resim")
+    assert contexts[0].verify_mode == ssl.CERT_REQUIRED and contexts[0].check_hostname

@@ -52,7 +52,9 @@
       <li class="flex flex-wrap items-center gap-4 py-4">
         <img class="size-16 rounded-lg object-cover" src="/images/found/{{ m.found_item.id }}?v={{ m.found_item.image_path[:8] }}" alt="">
         <div class="min-w-48 flex-1"><p class="font-semibold">{{ m.found_item.title }}</p><p class="text-sm text-soft">{{ m.lost_report.user.name }}, {{ m.lost_report.user.email }}</p>
-          {% if m.notifications|selectattr("kind", "equalto", "match_confirmed")|selectattr("error")|list %}<p class="text-sm text-red-800">E-posta gönderilemedi, kişiyi siz arayın.</p>{% endif %}</div>
+          {% if m.notifications|selectattr("kind", "equalto", "match_confirmed")|selectattr("error")|list %}<p class="text-sm text-red-800">E-posta gönderilemedi.</p>
+            <form method="post" action="/staff/matches/{{ m.id }}/mail"><button class="text-sm font-semibold text-pine underline underline-offset-4">Yeniden gönder</button></form>{% endif %}</div>
+        <form method="post" action="/staff/matches/{{ m.id }}/undo" data-confirm="Eşleşme geri alınsın mı? İlan yeniden açılır, kişiye haber verilir."><button class="btn btn-plain">Geri al</button></form>
         <form method="post" action="/staff/found/{{ m.found_item.id }}/returned"><button class="btn btn-plain">Teslim edildi</button></form>
       </li>
     {% endfor %}

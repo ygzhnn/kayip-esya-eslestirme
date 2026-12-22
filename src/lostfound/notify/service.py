@@ -20,16 +20,22 @@ MESSAGES = {
         "Görevli, bulunan eşyanın ilanınızla eşleştiğini onayladı. Kimliğinizle kayıp eşya bürosuna gelerek "
         "eşyanızı teslim alabilirsiniz.",
     ),
+    "match_cancelled": (
+        "Eşleşme geri alındı",
+        "Bulunan eşyanın size ait olduğu onayı geri alındı, lütfen teslim almaya gelmeyin. İlanınız açık, "
+        "eşyanızı aramaya devam ediyoruz.",
+    ),
 }
 
 
-def notify(db: Session, match: Match, kind: str) -> None:
-    """Eşleşme e-postasını bir kez gönderir, sonucu kaydeder."""
-    if db.scalar(select(Notification.id).where(Notification.match_id == match.id, Notification.kind == kind)):
-        return
+def notify(db: Session, match: Match, kind: str) -> bool:
+    """E-postayı gönderir ve sonucu kaydeder; gitmiş olanı yeniden göndermez."""
+    record = db.scalar(select(Notification).where(Notification.match_id == match.id, Notification.kind == kind))
+    if record and record.sent_at:
+        return True
     user, item = match.lost_report.user, match.found_item
     subject, message = MESSAGES[kind]
-    record = Notification(user_id=user.id, match_id=match.id, kind=kind)
+    record = record or Notification(user_id=user.id, match_id=match.id, kind=kind)
     url = f"{get_settings().base_url}/me/reports"
     try:
         html = templates.get_template("match.html").render(
@@ -37,10 +43,11 @@ def notify(db: Session, match: Match, kind: str) -> None:
         )
         text = f"Merhaba {user.name},\n\n{message}\n\n{item.title}, {item.location}\n\n{url}\n"
         send_mail(user.email, subject, text, html, email_thumbnail(item.image_path))
-        record.sent_at = datetime.now()
+        record.sent_at, record.error = datetime.now(), None
         log.info("E-posta gönderildi: eşleşme %s (%s)", match.id, kind)
     except Exception as e:  # e-posta gitmese de eşleşme kaybolmasın
         record.error = str(e)[:300]
         log.exception("E-posta gönderilemedi: eşleşme %s", match.id)
     db.add(record)
     db.commit()
+    return record.sent_at is not None
