@@ -1,23 +1,15 @@
 import logging
 from collections.abc import Callable
-from pathlib import Path
 
 import numpy as np
 import torch
 from huggingface_hub import constants
-from PIL import Image, ImageOps
 
 log = logging.getLogger(__name__)
 
 
 def pick_device() -> str:
     return "cuda" if torch.cuda.is_available() else "cpu"
-
-
-def load_image(path: str | Path) -> Image.Image:
-    """Görseli açar, telefonun EXIF yönünü düzeltir."""
-    with Image.open(path) as img:
-        return ImageOps.exif_transpose(img).convert("RGB")
 
 
 def load_cached[T](load: Callable[[], T]) -> T:

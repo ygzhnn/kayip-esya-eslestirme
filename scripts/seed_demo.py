@@ -15,6 +15,7 @@ from lostfound.db.models import FoundItem, LostReport  # noqa: E402
 from lostfound.db.session import SessionLocal, init_db  # noqa: E402
 from lostfound.images import open_upload, save_image  # noqa: E402
 from lostfound.logging_setup import setup_logging  # noqa: E402
+from lostfound.matching.extractor import get_extractor  # noqa: E402
 from lostfound.matching.service import process_found_item, process_lost_report  # noqa: E402
 
 DATA = ROOT / "data" / "eval"
@@ -41,18 +42,21 @@ ITEMS = {
     "14": ("Hilalli yeşil matara", "Matara / termos", "Spor salonu"),
     "15": ("Rozetli bordo çanta", "Çanta", "Amfi 1"),
 }
-# önce ilan verilir, eşya sonra bulunur: otomatik eşleşme ve e-posta görünür
+# önce ilan verilir, eşya sonra bulunur; adaylar görevlinin Eşleşmeler sayfasına düşer
 REPORTS = {"04": True, "10": True, "11": False}  # id: fotoğraf var mı
 
 
 def main() -> None:
     setup_logging()
+    if not (DATA / "tarifler.csv").exists():
+        sys.exit("Test seti yok: data/eval/ klasörüne koyun (içeriği README'de).")
     init_db()
     with open(DATA / "tarifler.csv", encoding="utf-8-sig", newline="") as f:
         rows = {r["id"]: r for r in csv.DictReader(f)}
     with SessionLocal() as db:
         if db.scalar(select(func.count(FoundItem.id))) or find_user(db, STAFF[0]):
             sys.exit("Veritabanında kayıt var, demo verisi eklenmedi.")
+        get_extractor()  # modeller yüklenmeden karşılaştırma yapılmaz
         staff = create_user(db, *STAFF, PASSWORD, role="staff")
         member = create_user(db, *MEMBER, PASSWORD)
         for key, with_photo in REPORTS.items():

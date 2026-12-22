@@ -5,27 +5,16 @@ from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from lostfound.config import get_settings
 from lostfound.db.models import Embedding, FoundItem, LostReport, Match, Notification
+from lostfound.db.session import SessionLocal
 from lostfound.matching import service as matching_service
 from lostfound.notify import mailer
 from lostfound.notify import service as notify_service
 from lostfound.web.main import app
-from tests.conftest import PASSWORD, photo
-
-TODAY = date.today().isoformat()
-
-
-def add_report(client, color="yeşil", **extra):
-    data = {"description": f"{color} matara", "category": "Matara / termos", "lost_from": TODAY} | extra
-    return client.post("/lost/new", data=data, files=photo(color))
-
-
-def add_item(client, color="yeşil", **extra):
-    data = {"title": "Matara", "category": "Matara / termos", "location": "Bahçe", "found_at": TODAY} | extra
-    return client.post("/staff/found/new", data=data, files=photo(color))
+from tests.conftest import PASSWORD, TODAY, FakeExtractor, add_item, add_report, photo
 
 
 def test_candidates_are_visible_only_to_staff(login, db, outbox):
@@ -265,13 +254,26 @@ def test_closed_report_gets_no_candidates(login, db, outbox):
     db.commit()
     assert "ali arıyor" not in staff.get("/staff/matches").text
     assert staff.post("/staff/matches/1/confirm").status_code == 409
-    assert matching_service.match_lost_report(db, db.get(LostReport, 1)) == 0
+
+
+def test_report_closed_while_model_runs(login, db, outbox, monkeypatch):
+    class SlowExtractor(FakeExtractor):
+        def extract(self, *args):
+            with SessionLocal() as other:
+                other.execute(update(LostReport).values(status="closed"))
+                other.commit()
+            return super().extract(*args)
+
+    add_item(login("gorevli@example.com", "staff"))
+    monkeypatch.setattr(matching_service, "get_extractor", SlowExtractor)
+    add_report(login("ali@example.com"))
+    assert db.scalars(select(Match)).all() == []
 
 
 def test_startup_completes_interrupted_matching(login, db, outbox, monkeypatch):
     with monkeypatch.context() as m:
-        m.setattr(matching_service, "match_found_item", lambda *_: 1 / 0)
-        add_report(login("ali@example.com"))
+        m.setattr(matching_service, "_match", lambda *_: 1 / 0)
+        assert "birazdan yapılacak" in add_report(login("ali@example.com")).text
         add_item(login("gorevli@example.com", "staff"))
     assert db.scalars(select(Match)).all() == []
     matching_service.process_pending()
@@ -285,6 +287,14 @@ def test_huge_image_is_refused(login):
     files = {"photo": ("a.png", buffer.getvalue(), "image/png")}
     data = {"category": "Diğer", "lost_from": TODAY}
     assert "çözünürlüğü çok yüksek" in login("ali@example.com").post("/lost/new", data=data, files=files).text
+
+
+def test_line_thin_image_is_refused(login):
+    buffer = io.BytesIO()
+    Image.new("RGB", (1600, 1)).save(buffer, "PNG")
+    files = {"photo": ("a.png", buffer.getvalue(), "image/png")}
+    data = {"category": "Diğer", "lost_from": TODAY}
+    assert "çok ince" in login("ali@example.com").post("/lost/new", data=data, files=files).text
 
 
 def test_login_is_throttled(login):

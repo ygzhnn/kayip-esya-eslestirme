@@ -4,13 +4,13 @@
 {% block content %}
 <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
   <h1 class="text-3xl">Bulunan eşyalar</h1>
-  {% if items %}<a class="btn btn-main" href="/staff/found/new">Eşya kaydet</a>{% endif %}
+  {% if rows %}<a class="btn btn-main" href="/staff/found/new">Eşya kaydet</a>{% endif %}
 </div>
-{% if not items %}{{ ui.empty("Depoda eşya yok", "İlk bulunan eşyayı fotoğrafıyla kaydedin.", "/staff/found/new", "Eşya kaydet") }}{% endif %}
+{% if not rows %}{{ ui.empty("Depoda eşya yok", "İlk bulunan eşyayı fotoğrafıyla kaydedin.", "/staff/found/new", "Eşya kaydet") }}{% endif %}
 <ul class="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
-  {% for i in items %}
+  {% for i in rows %}
     <li class="flex flex-col overflow-hidden rounded-2xl bg-white {% if i.status == 'returned' %}opacity-60{% endif %}">
-      <img class="aspect-square w-full object-cover" src="/images/found/{{ i.id }}?v={{ i.image_path[:8] }}" alt="{{ i.title }}">
+      <img class="aspect-square w-full object-cover" src="{{ photo_url(i) }}" alt="{{ i.title }}">
       <div class="flex flex-1 flex-col p-4">
         <h2 class="text-lg leading-snug">{{ i.title }}</h2>
         <p class="mt-1 mb-3 text-sm text-soft">{{ i.location }}, {{ i.found_at|tarih }}</p>
@@ -22,4 +22,5 @@
     </li>
   {% endfor %}
 </ul>
+{{ ui.pager(page, pages) }}
 {% endblock %}

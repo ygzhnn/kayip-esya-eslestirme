@@ -1,25 +1,29 @@
 import logging
 import threading
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from lostfound.config import get_scoring_config
-from lostfound.db.models import Embedding, FoundItem, LostReport, Match, Notification, OcrText
+from lostfound.db.models import Embedding, FoundItem, LostReport, Match, Notification
 from lostfound.db.session import SessionLocal
 from lostfound.images import delete_image, load_saved
-from lostfound.matching.extractor import get_extractor
-from lostfound.matching.scorer import score_pair
-from lostfound.matching.search import available_items, same_category
-from lostfound.matching.store import load_features, save_features
-from lostfound.notify.service import notify
+from lostfound.matching.extractor import can_extract, get_extractor
+from lostfound.matching.search import available_items, score_items
+from lostfound.matching.store import delete_features, has_features, load_features, save_features
+from lostfound.notify.service import notify, was_sent
 
 log = logging.getLogger(__name__)
 
-
-# iki görevli aynı anda karar verirse sırayla işlensin
+# kayıtlar sırayla işlensin, aynı anda gelen ilan ve eşya birbirini kaçırmasın
+_process_lock = threading.Lock()
+# aynı anda verilen kararlar (onay, geri alma, kapatma, teslim) birbirini ezmesin
 _decision_lock = threading.Lock()
+
+
+def _open_reports(db: Session) -> list[LostReport]:
+    return list(db.scalars(select(LostReport).where(LostReport.status == "open")))
 
 
 def _add_match(db: Session, report: LostReport, item: FoundItem, score: float, breakdown: dict) -> bool:
@@ -30,91 +34,76 @@ def _add_match(db: Session, report: LostReport, item: FoundItem, score: float, b
     return db.execute(row.on_conflict_do_nothing()).rowcount > 0
 
 
-def match_found_item(db: Session, item: FoundItem) -> int:
-    """Yeni bulunan eşyayı açık ilanlarla karşılaştırır, adayları görevliye bırakır."""
+def _match(db: Session, reports: list[LostReport], items: list[FoundItem]) -> int:
+    """İlanları eşyalarla karşılaştırır, eşiği geçenleri görevliye aday bırakır."""
     threshold = get_scoring_config()["auto_match_threshold"]
-    reports = [
-        r
-        for r in db.scalars(select(LostReport).where(LostReport.status == "open"))
-        if same_category(r.category, item.category) and item.found_at >= r.lost_from
-    ]
-    item_features = load_features(db, [item]).get(item.id)
-    if item_features is None:
-        return 0
-    report_features = load_features(db, reports)
+    lost, found = load_features(db, reports), load_features(db, items)
     created = 0
     for report in reports:
-        if report.id in report_features:
-            score, breakdown = score_pair(report_features[report.id], item_features)
+        for item in items:
+            if report.id not in lost or item.id not in found or item.found_at < report.lost_from:
+                continue
+            score, breakdown = score_items(lost[report.id], found[item.id], report.category, item.category)
             if score >= threshold:
                 created += _add_match(db, report, item, score, breakdown)
-    db.commit()
-    log.info("Eşya %s: %s ilan incelendi, %s aday", item.id, len(reports), created)
     return created
 
 
-def match_lost_report(db: Session, report: LostReport) -> int:
-    """Açık ilanı depodaki eşyalarla karşılaştırır."""
-    db.refresh(report)  # model çalışırken ilan kapatılmış olabilir
-    features = load_features(db, [report]).get(report.id)
-    if features is None or report.status != "open":
-        return 0
-    threshold = get_scoring_config()["auto_match_threshold"]
-    items = [
-        i for i in available_items(db) if same_category(report.category, i.category) and i.found_at >= report.lost_from
-    ]
-    item_features = load_features(db, items)
-    created = 0
-    for item in items:
-        if item.id in item_features:
-            score, breakdown = score_pair(features, item_features[item.id])
-            if score >= threshold:
-                created += _add_match(db, report, item, score, breakdown)
-    db.commit()
-    return created
+def _process(db: Session, record: FoundItem | LostReport) -> int:
+    """Modelleri çalıştırır ve eşleştirir; ikisi birlikte kaydedilir, yarım kalan açılışta tamamlanır."""
+    is_report = isinstance(record, LostReport)
+    with _process_lock:
+        if has_features(db, record):
+            return 0
+        image = load_saved(record.image_path) if record.image_path else None
+        features = get_extractor().extract(image, record.description if is_report else "")
+        with _decision_lock:
+            db.refresh(record)  # model çalışırken kapatılmış ya da silinmiş olabilir
+            save_features(db, record, features)
+            count = 0
+            if is_report and record.status == "open":
+                count = _match(db, [record], available_items(db))
+            elif not is_report and record.status == "stored":
+                count = _match(db, _open_reports(db), [record])
+            db.commit()
+    return count
 
 
 def process_found_item(item_id: int) -> None:
-    """Arka planda çalışır: model bilgilerini çıkarır ve eşleştirir."""
+    """Arka planda çalışır; modeller hazır değilse kaydı açılıştaki tarama tamamlar."""
+    if not can_extract():
+        return
     try:
         with SessionLocal() as db:
-            item = db.get(FoundItem, item_id)
-            save_features(db, "found", item.id, get_extractor().extract(load_saved(item.image_path)))
-            db.commit()
-            match_found_item(db, item)
+            log.info("Eşya %s: %s aday", item_id, _process(db, db.get(FoundItem, item_id)))
     except Exception:
         log.exception("Eşya %s işlenemedi", item_id)
 
 
-def process_lost_report(db: Session, report: LostReport) -> int:
-    image = load_saved(report.image_path) if report.image_path else None
-    save_features(db, "lost", report.id, get_extractor().extract(image, report.description))
-    db.commit()
-    return match_lost_report(db, report)
+def process_lost_report(db: Session, report: LostReport) -> int | None:
+    """Aday sayısını döner; şimdi karşılaştırılamadıysa None, açılıştaki tarama tamamlar."""
+    if not can_extract():
+        return None
+    report_id = report.id
+    try:
+        return _process(db, report)
+    except Exception:
+        db.rollback()
+        log.exception("İlan %s işlenemedi", report_id)
+        return None
 
 
 def process_pending() -> None:
-    """Uygulama kapanınca yarım kalan kayıtları tamamlar."""
+    """Uygulama kapanınca ya da modeller yüklenirken bekleyen kayıtları tamamlar."""
     with SessionLocal() as db:
         done = {t: select(Embedding.owner_id).where(Embedding.owner_type == t) for t in ("found", "lost")}
-        reports = list(
-            db.scalars(select(LostReport).where(LostReport.status == "open", LostReport.id.not_in(done["lost"])))
-        )
-        item_ids = list(
-            db.scalars(select(FoundItem.id).where(FoundItem.status == "stored", FoundItem.id.not_in(done["found"])))
-        )
-        for report in reports:
-            try:
-                process_lost_report(db, report)
-            except Exception:
-                db.rollback()
-                log.exception("İlan %s işlenemedi", report.id)
+        items = select(FoundItem.id).where(FoundItem.status == "stored", FoundItem.id.not_in(done["found"]))
+        reports = select(LostReport).where(LostReport.status == "open", LostReport.id.not_in(done["lost"]))
+        item_ids = list(db.scalars(items))
+        for report in list(db.scalars(reports)):
+            process_lost_report(db, report)
     for item_id in item_ids:
         process_found_item(item_id)
-    # vektörü olup karşılaştırması yarım kalanlar
-    with SessionLocal() as db:
-        for report in list(db.scalars(select(LostReport).where(LostReport.status == "open"))):
-            match_lost_report(db, report)
 
 
 def can_confirm(match: Match) -> bool:
@@ -126,55 +115,113 @@ def can_confirm(match: Match) -> bool:
     )
 
 
-def confirm_match(db: Session, match: Match) -> bool:
-    """Görevli onayı: diğer adaylar düşer, ilan sahibine haber gider."""
-    with _decision_lock:
-        db.expire_all()  # beklerken başka görevli karar vermiş olabilir
-        if not can_confirm(match):
-            return False
-        match.status = "confirmed"
-        match.lost_report.status = "matched"
-        _drop_suggestions(db, Match.found_item_id == match.found_item_id)
-        _drop_suggestions(db, Match.lost_report_id == match.lost_report_id)
-        db.commit()
+def _confirm(db: Session, match: Match) -> bool:
+    """Onaylar: diğer adaylar düşer, ilan sahibine haber gider. Karar kilidi altında çağrılır."""
+    if not can_confirm(match):
+        return False
+    match.status = "confirmed"
+    match.lost_report.status = "matched"
+    _drop_suggestions(db, Match.found_item_id == match.found_item_id)
+    _drop_suggestions(db, Match.lost_report_id == match.lost_report_id)
+    # daha önce onaylanıp geri alındıysa kişiye yeniden haber verilsin
+    db.execute(delete(Notification).where(Notification.match_id == match.id))
+    db.commit()
+    # kilit bırakılmadan gönderilir, geri alma maili onay mailinin önüne geçmesin
     notify(db, match, "match_confirmed")
     return True
 
 
-def undo_match(db: Session, match: Match) -> bool:
-    """Yanlış onayı geri alır, onayla düşen adayları geri getirir."""
+def confirm_match(db: Session, match: Match) -> bool:
+    with _decision_lock:
+        db.expire_all()  # beklerken başka görevli karar vermiş olabilir
+        return _confirm(db, match)
+
+
+def match_by_hand(db: Session, report: LostReport, item: FoundItem) -> Match | None:
+    """Görevlinin aramada bulduğu eşyayı ilanla eşleştirir; aday çıkmamış ya da elenmiş olabilir."""
     with _decision_lock:
         db.expire_all()
-        if match.status != "confirmed" or match.found_item.status != "stored":
+        lost, found = load_features(db, [report]).get(report.id), load_features(db, [item]).get(item.id)
+        score, breakdown = 0.0, {}
+        if lost and found:  # modeller yüklenirken gelen kayıt henüz işlenmemiş olabilir
+            score, breakdown = score_items(lost, found, report.category, item.category)
+        _add_match(db, report, item, score, breakdown)
+        match = db.scalar(select(Match).where(Match.lost_report_id == report.id, Match.found_item_id == item.id))
+        if match.status in ("rejected", "dropped"):
+            match.status = "suggested"
+        if _confirm(db, match):
+            return match
+        db.rollback()  # uygun değilse çift hiç eklenmemiş gibi kalsın
+        return None
+
+
+def reject_match(db: Session, match: Match) -> bool:
+    with _decision_lock:
+        db.refresh(match)
+        if match.status != "suggested":
             return False
         match.status = "rejected"
-        match.lost_report.status = "open"
-        db.flush()
-        same = (Match.found_item_id == match.found_item_id) | (Match.lost_report_id == match.lost_report_id)
-        for other in db.scalars(select(Match).where(same, Match.status == "dropped")):
-            other.status = "suggested"
-            if not can_confirm(other):
-                other.status = "dropped"
         db.commit()
-    # onay maili hiç gitmediyse düzeltme maili de gerekmez
-    if any(n.kind == "match_confirmed" and n.sent_at for n in match.notifications):
-        notify(db, match, "match_cancelled")
     return True
 
 
-def mark_returned(db: Session, item: FoundItem) -> None:
-    item.status = "returned"
-    for match in item.matches:
-        if match.status == "confirmed":
-            match.lost_report.status = "closed"
-    _drop_suggestions(db, Match.found_item_id == item.id)
-    db.commit()
+def undo_match(db: Session, match: Match) -> bool:
+    """Yanlış onayı geri alır; düşen adaylar döner, bu arada gelen kayıtlar da karşılaştırılır."""
+    with _decision_lock:
+        db.expire_all()
+        report, item = match.lost_report, match.found_item
+        if match.status != "confirmed" or item.status != "stored":
+            return False
+        match.status, report.status = "rejected", "open"
+        db.flush()
+        _bring_back(db, (Match.found_item_id == item.id) | (Match.lost_report_id == report.id), "dropped")
+        _match(db, [report], available_items(db))
+        _match(db, _open_reports(db), [item])
+        db.commit()
+        # onay maili hiç gitmediyse düzeltme maili de gerekmez
+        if was_sent(db, match, "match_confirmed"):
+            notify(db, match, "match_cancelled")
+    return True
 
 
-def close_report(db: Session, report: LostReport) -> None:
-    report.status = "closed"
-    _drop_suggestions(db, Match.lost_report_id == report.id)
-    db.commit()
+def restore_rejected(db: Session, report: LostReport) -> int:
+    """Yanlışlıkla elenen adayları yeniden görevliye gösterir."""
+    with _decision_lock:
+        db.expire_all()
+        count = _bring_back(db, Match.lost_report_id == report.id, "rejected")
+        db.commit()
+    return count
+
+
+def resend_mail(db: Session, match: Match) -> bool:
+    with _decision_lock:
+        db.refresh(match)
+        return match.status == "confirmed" and notify(db, match, "match_confirmed")
+
+
+def mark_returned(db: Session, item: FoundItem) -> bool:
+    with _decision_lock:
+        db.expire_all()
+        if item.status != "stored":
+            return False
+        item.status = "returned"
+        for match in item.matches:
+            if match.status == "confirmed":
+                match.lost_report.status = "closed"
+        _drop_suggestions(db, Match.found_item_id == item.id)
+        db.commit()
+    return True
+
+
+def close_report(db: Session, report: LostReport) -> bool:
+    with _decision_lock:
+        db.refresh(report)
+        if report.status != "open":
+            return False
+        report.status = "closed"
+        _drop_suggestions(db, Match.lost_report_id == report.id)
+        db.commit()
+    return True
 
 
 def can_delete(report: LostReport) -> bool:
@@ -186,17 +233,28 @@ def delete_report(db: Session, report: LostReport) -> None:
     """İlanı fotoğrafı, vektörleri ve eşleşmeleriyle birlikte siler."""
     image = report.image_path
     match_ids = select(Match.id).where(Match.lost_report_id == report.id)
-    db.execute(delete(Notification).where(Notification.match_id.in_(match_ids)))
-    db.execute(delete(Match).where(Match.lost_report_id == report.id))
-    for table in (Embedding, OcrText):
-        db.execute(delete(table).where(table.owner_type == "lost", table.owner_id == report.id))
-    db.execute(delete(LostReport).where(LostReport.id == report.id))
-    db.commit()
+    with _decision_lock:  # o sırada işleniyorsa vektörleri geride kalmasın
+        db.execute(delete(Notification).where(Notification.match_id.in_(match_ids)))
+        db.execute(delete(Match).where(Match.lost_report_id == report.id))
+        delete_features(db, report)
+        db.execute(delete(LostReport).where(LostReport.id == report.id))
+        db.commit()
     if image:
         delete_image(image)
 
 
 def _drop_suggestions(db: Session, condition) -> None:
     # görevlinin elediği rejected, kendiliğinden düşen dropped
-    for match in db.scalars(select(Match).where(condition, Match.status == "suggested")):
-        match.status = "dropped"
+    db.execute(update(Match).where(condition, Match.status == "suggested").values(status="dropped"))
+
+
+def _bring_back(db: Session, condition, status: str) -> int:
+    """Düşmüş ya da elenmiş adaylardan hâlâ uygun olanları yeniden önerir."""
+    count = 0
+    for match in db.scalars(select(Match).where(condition, Match.status == status)).all():
+        match.status = "suggested"
+        if can_confirm(match):
+            count += 1
+        else:
+            match.status = status
+    return count

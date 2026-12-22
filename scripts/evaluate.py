@@ -11,8 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from lostfound.embeddings.clip_encoder import ClipEncoder  # noqa: E402
-from lostfound.embeddings.common import load_image  # noqa: E402
 from lostfound.embeddings.dino_encoder import DinoEncoder  # noqa: E402
+from lostfound.images import open_upload  # noqa: E402
+from lostfound.matching.extractor import split_text  # noqa: E402
 from lostfound.matching.scorer import Features, score_pair  # noqa: E402
 from lostfound.ocr.postprocess import text_similarity  # noqa: E402
 from lostfound.ocr.reader import OcrReader  # noqa: E402
@@ -65,13 +66,16 @@ def main() -> None:
     parser.add_argument("--compare-clip", action="store_true", help="İngilizce CLIP ile de karşılaştır")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
+    if not (args.data / "tarifler.csv").exists():
+        sys.exit(f"Test seti yok: {args.data} klasörüne koyun (içeriği README'de).")
 
     rows = read_csv(args.data / "tarifler.csv")
     pairs = read_csv(args.data / "test.csv")
     ids = [r["id"] for r in rows]
     texts = [r["tarif"] for r in rows]
-    owner = [load_image(args.data / r["sahip"]) for r in rows]
-    found = [load_image(args.data / r["bulunan"]) for r in rows]
+    # fotoğraflar uygulamadaki gibi açılsın
+    owner = [open_upload((args.data / r["sahip"]).read_bytes()) for r in rows]
+    found = [open_upload((args.data / r["bulunan"]).read_bytes()) for r in rows]
 
     dino, clip, ocr = DinoEncoder(), ClipEncoder(), OcrReader()
     clip_owner, clip_found, clip_text = clip.encode_images(owner), clip.encode_images(found), clip.encode_texts(texts)
@@ -86,7 +90,7 @@ def main() -> None:
     n = len(rows)
     items = [Features(clip_img=clip_found[i], dino=dino_found[i], ocr_text=ocr_found[i].text) for i in range(n)]
     photo = [dict(clip_img=clip_owner[i], dino=dino_owner[i], ocr_text=ocr_owner[i].text) for i in range(n)]
-    text = [dict(clip_txt=clip_text[i], description=texts[i]) for i in range(n)]
+    text = [dict(clip_txt=clip.encode_texts(split_text(t)), description=t) for t in texts]
     queries = {
         "SKOR foto": [Features(**p) for p in photo],
         "SKOR tarif": [Features(**t) for t in text],
@@ -113,7 +117,7 @@ def main() -> None:
     print("\nOCR")
     for r, ra, rb in zip(rows, ocr_owner, ocr_found):
         if r["ocr_metin"] or ra.text or rb.text:
-            s = text_similarity(rb.text, r["tarif"])
+            s = text_similarity(rb.text, r["tarif"], enough=1)
             print(
                 f"{r['id']} beklenen={r['ocr_metin'] or '-':<6} a={ra.text or '-'} ({ra.confidence:.2f})  "
                 f"b={rb.text or '-'} ({rb.confidence:.2f})  tarifle={'-' if s is None else f'{s:.2f}'}"

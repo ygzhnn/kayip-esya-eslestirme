@@ -3,15 +3,25 @@
 {% endmacro %}
 
 {% macro breakdown(values) %}
-  <dl class="space-y-2 text-sm">
+  <dl class="space-y-2.5 text-sm">
     {% for key, name in signals.items() if key in values %}
-      <div class="grid grid-cols-[8rem_1fr_2.5rem] items-center gap-3">
+      <div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
         <dt class="text-soft">{{ name }}</dt>
-        <dd class="h-1.5 overflow-hidden rounded-full bg-line"><div class="h-full rounded-full bg-pine" style="width: {{ values[key]|yuzde }}%"></div></dd>
-        <dd class="text-right tabular-nums">{{ values[key]|yuzde }}</dd>
+        <dd class="tabular-nums">{{ values[key]|yuzde }}</dd>
+        <dd class="col-span-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true"><div class="h-full rounded-full bg-pine" style="width: {{ values[key]|yuzde }}%"></div></dd>
       </div>
     {% endfor %}
   </dl>
+{% endmacro %}
+
+{% macro report_info(r) %}
+  <p class="font-semibold">{{ r.user.name }} arıyor</p>
+  {% if r.description %}<p class="mt-1 leading-relaxed whitespace-pre-line">{{ r.description }}</p>{% endif %}
+  <p class="mt-1 text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}{% if r.lost_to != r.lost_from %} ile {{ r.lost_to|tarih }} arası{% endif %}</p>
+{% endmacro %}
+
+{% macro category_note(item, report) %}
+  {% if item.category != report.category and "Diğer" not in (item.category, report.category) %}<p class="mt-1 text-sm text-soft">Farklı kategoride kayıtlı: {{ item.category }}</p>{% endif %}
 {% endmacro %}
 
 {% macro status(value) %}
@@ -19,7 +29,7 @@
   <span class="chip {{ colors.get(value, 'bg-line text-soft') }}">{{ status_names[value] }}</span>
 {% endmacro %}
 
-{% macro photo_input(required=false, help="JPG, PNG veya WEBP, en fazla 10 MB") %}
+{% macro photo_input(required=false, help="JPG, PNG veya WEBP, en fazla 10\u00a0MB") %}
   <div class="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-line bg-mist focus-within:border-pine hover:border-pine" data-photo>
     <div class="px-6 text-center" data-photo-empty>
       <svg class="mx-auto mb-3 size-9 text-pine" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
@@ -45,4 +55,14 @@
     <p class="mx-auto mt-2 max-w-md text-soft">{{ text }}</p>
     {% if url %}<a class="btn btn-main mt-6" href="{{ url }}">{{ action }}</a>{% endif %}
   </div>
+{% endmacro %}
+
+{% macro pager(page, pages) %}
+  {% if pages > 1 %}
+    <nav class="mt-8 flex items-center justify-center gap-4" aria-label="Sayfalar">
+      {% if page > 1 %}<a class="btn btn-plain" href="?page={{ page - 1 }}">Önceki</a>{% endif %}
+      <span class="text-soft tabular-nums">{{ page }} / {{ pages }}</span>
+      {% if page < pages %}<a class="btn btn-plain" href="?page={{ page + 1 }}">Sonraki</a>{% endif %}
+    </nav>
+  {% endif %}
 {% endmacro %}

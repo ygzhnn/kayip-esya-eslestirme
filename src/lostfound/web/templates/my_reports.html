@@ -15,10 +15,10 @@
     {% set waiting = r.matches|selectattr("status", "equalto", "suggested")|list %}
     <article class="panel">
       <div class="flex flex-wrap items-start gap-5">
-        {% if r.image_path %}<img class="size-24 rounded-xl object-cover" src="/images/lost/{{ r.id }}?v={{ r.image_path[:8] }}" alt="İlan fotoğrafı">{% endif %}
+        {% if r.image_path %}<img class="size-24 rounded-xl object-cover" src="{{ photo_url(r) }}" alt="İlan fotoğrafı">{% endif %}
         <div class="min-w-56 flex-1">
           <div class="flex flex-wrap items-center gap-2"><h2 class="text-xl">{{ r.category }}</h2>{{ ui.status(r.status) }}</div>
-          {% if r.description %}<p class="mt-1.5 max-w-2xl leading-relaxed">{{ r.description }}</p>{% endif %}
+          {% if r.description %}<p class="mt-1.5 max-w-2xl leading-relaxed whitespace-pre-line">{{ r.description }}</p>{% endif %}
           <p class="mt-1.5 text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}{% if r.lost_to != r.lost_from %} ile {{ r.lost_to|tarih }} arası{% endif %}</p>
         </div>
         {% if r.status == "open" %}
@@ -34,7 +34,7 @@
           {% for m in confirmed %}
             <li>
               <div class="relative overflow-hidden rounded-xl">
-                <img class="aspect-square w-full object-cover" src="/images/found/{{ m.found_item.id }}?v={{ m.found_item.image_path[:8] }}" alt="{{ m.found_item.title }}">
+                <img class="aspect-square w-full object-cover" src="{{ photo_url(m.found_item) }}" alt="{{ m.found_item.title }}">
               </div>
               <p class="mt-2 font-semibold">{{ m.found_item.title }}</p>
               <p class="text-sm text-soft">{{ m.found_item.location }}, {{ m.found_item.found_at|tarih }}</p>

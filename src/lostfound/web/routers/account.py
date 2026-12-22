@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from lostfound.auth import throttle
 from lostfound.auth.passwords import password_error
 from lostfound.auth.users import authenticate, create_user, find_user
-from lostfound.web.deps import DbSession, OptionalUser, home_url, redirect, render
+from lostfound.web.deps import DbSession, OptionalUser, home_url, redirect, render, sign_in
 
 router = APIRouter()
 EMAIL = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+")
@@ -33,8 +33,7 @@ def login(request: Request, db: DbSession, email: str = Form(""), password: str 
         throttle.add_fail(key)
         return render(request, "login.html", None, 400, error="E-posta veya şifre hatalı.", form={"email": email})
     throttle.reset(key)
-    request.session.clear()
-    request.session["user_id"] = user.id
+    sign_in(request, user)
     return redirect(request, home_url(user))
 
 
@@ -62,8 +61,7 @@ def register(
             error = "Bu e-posta ile bir hesap var. Giriş yapın."
     if error:
         return render(request, "register.html", None, 400, error=error, form={"name": name, "email": email})
-    request.session.clear()
-    request.session["user_id"] = user.id
+    sign_in(request, user)
     return redirect(request, "/lost/new", "Hesabınız açıldı. İlk ilanınızı verebilirsiniz.")
 
 

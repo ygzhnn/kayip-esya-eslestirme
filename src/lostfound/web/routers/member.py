@@ -1,9 +1,8 @@
-import logging
-
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
-from lostfound.db.models import LostReport
+from lostfound.db.models import LostReport, Match
 from lostfound.images import save_image
 from lostfound.matching.service import can_delete, close_report, delete_report, process_lost_report
 from lostfound.web.deps import (
@@ -17,7 +16,6 @@ from lostfound.web.deps import (
     render,
 )
 
-log = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -45,6 +43,7 @@ def lost_create(
         "lost_from": lost_from,
         "lost_to": lost_to,
     }
+    image = None
     try:
         image = read_photo(photo)
         report = LostReport(
@@ -60,19 +59,16 @@ def lost_create(
         if report.lost_to < report.lost_from:
             raise ValueError("Bitiş tarihi, başlangıçtan önce olamaz.")
     except ValueError as e:
-        return render(request, "lost_new.html", user, 400, error=str(e), form=form)
+        error = f"{e} Fotoğrafı da yeniden seçin." if image else str(e)
+        return render(request, "lost_new.html", user, 400, error=error, form=form)
 
     report.image_path = save_image(image) if image else None
     db.add(report)
     db.commit()
-    report_id = report.id
-    try:
-        matches = process_lost_report(db, report)
-    except Exception:  # ilan kaydedildi, eşleştirme uygulama açılışında tamamlanır
-        db.rollback()
-        log.exception("İlan %s işlenemedi", report_id)
-        return redirect(request, "/me/reports", "İlanınız kaydedildi. Karşılaştırma daha sonra yapılacak.")
-    if matches:
+    matches = process_lost_report(db, report)
+    if matches is None:
+        flash = "İlanınız yayında. Depodaki eşyalarla karşılaştırma birazdan yapılacak."
+    elif matches:
         flash = "İlanınız yayında. Benzeyen eşyalar bulundu, görevli kontrol edecek."
     else:
         flash = "İlanınız yayında. Eşyanız bulunursa e-posta göndereceğiz."
@@ -81,7 +77,8 @@ def lost_create(
 
 @router.get("/me/reports")
 def my_reports(request: Request, user: Member, db: DbSession):
-    reports = db.scalars(select(LostReport).where(LostReport.user_id == user.id).order_by(LostReport.id.desc()))
+    query = select(LostReport).where(LostReport.user_id == user.id).order_by(LostReport.id.desc())
+    reports = db.scalars(query.options(selectinload(LostReport.matches).joinedload(Match.found_item)))
     return render(request, "my_reports.html", user, reports=list(reports), can_delete=can_delete)
 
 
@@ -95,9 +92,8 @@ def _own_report(db: DbSession, report_id: int, user: Member) -> LostReport:
 @router.post("/lost/{report_id}/close")
 def lost_close(request: Request, report_id: int, user: Member, db: DbSession):
     report = _own_report(db, report_id, user)
-    if report.status == "open":
-        close_report(db, report)
-    return redirect(request, "/me/reports", "İlan kapatıldı.")
+    closed = close_report(db, report)
+    return redirect(request, "/me/reports", "İlan kapatıldı." if closed else "Bu ilan artık açık değil.")
 
 
 @router.post("/lost/{report_id}/delete")
