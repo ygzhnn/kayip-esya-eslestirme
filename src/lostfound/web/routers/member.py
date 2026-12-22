@@ -65,11 +65,12 @@ def lost_create(
     report.image_path = save_image(image) if image else None
     db.add(report)
     db.commit()
+    report_id = report.id
     try:
         matches = process_lost_report(db, report)
     except Exception:  # ilan kaydedildi, eşleştirme uygulama açılışında tamamlanır
         db.rollback()
-        log.exception("İlan %s işlenemedi", report.id)
+        log.exception("İlan %s işlenemedi", report_id)
         return redirect(request, "/me/reports", "İlanınız kaydedildi. Karşılaştırma daha sonra yapılacak.")
     if matches:
         flash = "İlanınız yayında. Benzeyen eşyalar bulundu, görevli kontrol edecek."

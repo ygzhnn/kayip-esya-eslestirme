@@ -7,6 +7,7 @@ from lostfound.config import get_settings
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_SIDE = 1600
+MAX_PIXELS = 50_000_000  # küçük dosya da açılınca belleği doldurabilir
 
 
 class ImageError(ValueError):
@@ -19,7 +20,11 @@ def open_upload(data: bytes) -> Image.Image:
         raise ImageError("Fotoğraf 10 MB'tan büyük olamaz.")
     try:
         with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as img:
+            if img.width * img.height > MAX_PIXELS:
+                raise ImageError("Fotoğrafın çözünürlüğü çok yüksek, en fazla 50 megapiksel olabilir.")
             img = ImageOps.exif_transpose(img).convert("RGB")
+    except ImageError:
+        raise
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
         raise ImageError("Dosya açılamadı. JPG, PNG veya WEBP bir fotoğraf yükleyin.") from e
     img.thumbnail((MAX_SIDE, MAX_SIDE))

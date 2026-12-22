@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from lostfound.auth import passwords, throttle
 from lostfound.auth.users import create_user
 from lostfound.db.models import Base
 from lostfound.db.session import SessionLocal, engine
@@ -28,6 +29,7 @@ from lostfound.web.routers import staff
 
 COLORS = {"kırmızı": (255, 0, 0), "yeşil": (0, 255, 0), "mavi": (0, 0, 255), "turkuaz": (0, 255, 255)}
 PASSWORD = "test-sifre"
+_gensalt = passwords.bcrypt.gensalt
 
 
 class FakeExtractor:
@@ -52,6 +54,8 @@ def photo(color: str) -> dict:
 
 @pytest.fixture(autouse=True)
 def clean_db(monkeypatch):
+    throttle._fails.clear()
+    monkeypatch.setattr(passwords.bcrypt, "gensalt", lambda: _gensalt(4))
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     for module in (service, staff):

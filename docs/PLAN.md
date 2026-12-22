@@ -170,6 +170,7 @@ Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kay
 | Kullanıcı | `GET /me/reports` | Kendi ilanları ve durumları |
 | Görevli | `GET/POST /staff/found/new` | Bulunan eşya kaydı → otomatik eşleştirme |
 | Görevli | `GET /staff/matches` | Önerilen eşleşmeler, onay / ret |
+| Görevli | `POST /staff/matches/{id}/undo` | Yanlış eşleştirmeyi geri al |
 | Görevli | `POST /staff/found/{id}/returned` | Teslim edildi |
 | Sistem | `GET /health` | Servis + model durumu |
 

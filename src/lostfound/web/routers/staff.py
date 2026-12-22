@@ -6,7 +6,8 @@ from lostfound.db.models import FoundItem, LostReport, Match
 from lostfound.images import save_image
 from lostfound.matching.extractor import get_extractor
 from lostfound.matching.search import search_items
-from lostfound.matching.service import confirm_match, mark_returned, process_found_item
+from lostfound.matching.service import confirm_match, mark_returned, process_found_item, undo_match
+from lostfound.notify.service import notify
 from lostfound.web.deps import (
     DbSession,
     Staff,
@@ -41,8 +42,11 @@ def group_by_report(matches: list[Match]) -> list[dict]:
 
 @router.get("/matches")
 def matches(request: Request, user: Staff, db: DbSession):
-    def by_status(status: str) -> list[Match]:
-        query = select(Match).join(FoundItem).where(Match.status == status, FoundItem.status == "stored")
+    def by_status(status: str, report_status: str) -> list[Match]:
+        query = select(Match).join(FoundItem).join(LostReport)
+        query = query.where(
+            Match.status == status, FoundItem.status == "stored", LostReport.status == report_status
+        )
         return list(db.scalars(query.order_by(Match.score.desc())))
 
     counts = {
@@ -54,33 +58,47 @@ def matches(request: Request, user: Staff, db: DbSession):
         request,
         "staff_matches.html",
         user,
-        groups=group_by_report(by_status("suggested")),
-        confirmed=by_status("confirmed"),
+        groups=group_by_report(by_status("suggested", "open")),
+        confirmed=by_status("confirmed", "matched"),
         counts=counts,
     )
 
 
-def _suggested(db: DbSession, match_id: int) -> Match:
+def _get_match(db: DbSession, match_id: int, status: str) -> Match:
     match = db.get(Match, match_id)
     if match is None:
         raise HTTPException(404, "Eşleşme bulunamadı.")
-    if match.status != "suggested":
+    if match.status != status:
         raise HTTPException(409, "Bu eşleşme için daha önce karar verilmiş.")
     return match
 
 
 @router.post("/matches/{match_id}/confirm")
 def match_confirm(request: Request, match_id: int, user: Staff, db: DbSession):
-    match = _suggested(db, match_id)
-    confirm_match(db, match)
+    match = _get_match(db, match_id, "suggested")
+    if not confirm_match(db, match):
+        raise HTTPException(409, "Bu eşya ya da ilan artık uygun değil.")
     return redirect(request, "/staff/matches", f"Eşleşme onaylandı: {match.found_item.title}")
 
 
 @router.post("/matches/{match_id}/reject")
 def match_reject(request: Request, match_id: int, user: Staff, db: DbSession):
-    _suggested(db, match_id).status = "rejected"
+    _get_match(db, match_id, "suggested").status = "rejected"
     db.commit()
     return redirect(request, "/staff/matches", "Eşleşme reddedildi.")
+
+
+@router.post("/matches/{match_id}/undo")
+def match_undo(request: Request, match_id: int, user: Staff, db: DbSession):
+    if not undo_match(db, _get_match(db, match_id, "confirmed")):
+        raise HTTPException(409, "Teslim edilmiş eşyanın eşleşmesi geri alınamaz.")
+    return redirect(request, "/staff/matches", "Eşleşme geri alındı, ilan yeniden açık.")
+
+
+@router.post("/matches/{match_id}/mail")
+def match_mail(request: Request, match_id: int, user: Staff, db: DbSession):
+    sent = notify(db, _get_match(db, match_id, "confirmed"), "match_confirmed")
+    return redirect(request, "/staff/matches", "E-posta gönderildi." if sent else "E-posta yine gönderilemedi.")
 
 
 @router.get("/found")

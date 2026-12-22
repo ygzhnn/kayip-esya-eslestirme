@@ -1,4 +1,5 @@
 import smtplib
+import ssl
 from email.message import EmailMessage
 
 from lostfound.config import get_settings
@@ -13,10 +14,14 @@ def send_mail(to: str, subject: str, text: str, html: str, image: bytes) -> None
     msg.add_alternative(html, subtype="html")
     msg.get_payload()[1].add_related(image, "image", "jpeg", cid="<esya>")
 
-    smtp_class = smtplib.SMTP_SSL if cfg.smtp_port == 465 else smtplib.SMTP
-    with smtp_class(cfg.smtp_host, cfg.smtp_port, timeout=15) as smtp:
+    context = ssl.create_default_context()  # sunucunun sertifikası doğrulansın
+    if cfg.smtp_port == 465:
+        server = smtplib.SMTP_SSL(cfg.smtp_host, cfg.smtp_port, timeout=15, context=context)
+    else:
+        server = smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=15)
+    with server as smtp:
         if cfg.smtp_user:
             if cfg.smtp_port != 465:
-                smtp.starttls()
+                smtp.starttls(context=context)
             smtp.login(cfg.smtp_user, cfg.smtp_password)
         smtp.send_message(msg)
