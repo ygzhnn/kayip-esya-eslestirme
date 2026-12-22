@@ -5,6 +5,7 @@ from functools import lru_cache
 from PIL import Image
 
 from lostfound.config import get_settings
+from lostfound.db.models import OTHER
 from lostfound.matching.scorer import Features
 
 log = logging.getLogger(__name__)
@@ -19,8 +20,14 @@ def split_text(text: str) -> list[str]:
     return [" ".join(words[i : i + WINDOW]) for i in starts]
 
 
+def describe(text: str, category: str = "") -> list[str]:
+    """CLIP'e verilecek metinler; kategori eklenince kısa tarif de doğru türdeki eşyayı buluyor."""
+    kind = "" if category in ("", OTHER) else f", {category.lower()}"
+    return [part + kind for part in split_text(text)]
+
+
 class Extractor:
-    """Fotoğraf ve tariften karşılaştırma bilgilerini çıkarır."""
+    """Fotoğraf ve yazıdan karşılaştırma bilgilerini çıkarır."""
 
     def __init__(self):
         # ağır kütüphaneler yalnızca model gerektiğinde yüklensin
@@ -31,7 +38,7 @@ class Extractor:
         self.clip, self.dino, self.ocr = ClipEncoder(), DinoEncoder(), OcrReader()
         self.lock = threading.Lock()
 
-    def extract(self, image: Image.Image | None, description: str = "") -> Features:
+    def extract(self, image: Image.Image | None, description: str = "", category: str = "") -> Features:
         features = Features(description=description)
         with self.lock:
             if image is not None:
@@ -40,7 +47,7 @@ class Extractor:
                 result = self.ocr.read(image)
                 features.ocr_text, features.ocr_confidence = result.text, result.confidence
             if description.strip():
-                features.clip_txt = self.clip.encode_texts(split_text(description))
+                features.clip_txt = self.clip.encode_texts(describe(description, category))
         return features
 
 

@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select
 
+from lostfound.config import get_scoring_config
 from lostfound.db.models import FoundItem, LostReport
 from lostfound.images import save_image
 from lostfound.matching.service import can_delete, close_report, delete_report, process_lost_report
@@ -21,10 +22,18 @@ from lostfound.web.deps import (
 
 router = APIRouter(prefix="/lost")
 
+# fotoğraf yoksa tarif en az bu kadar kelime olmalı
+MIN_WORDS = get_scoring_config()["min_description_words"]
+
+
+def _form_page(request: Request, user: OptionalStaff, form: dict, error: str | None = None):
+    status = 400 if error else 200
+    return render(request, "lost_new.html", user, status, error=error, form=form, min_words=MIN_WORDS)
+
 
 @router.get("/new")
 def lost_form(request: Request, user: OptionalStaff):
-    return render(request, "lost_new.html", user, form={})
+    return _form_page(request, user, {})
 
 
 @router.post("/new")
@@ -59,13 +68,14 @@ def lost_create(
             lost_to=parse_date(lost_to or lost_from, "Bitiş tarihi"),
             email=check_email(email),
         )
-        if image is None and not report.description:
-            raise ValueError("Fotoğraf yükleyin ya da eşyayı tarif edin.")
+        if image is None and len(report.description.split()) < MIN_WORDS:
+            raise ValueError(
+                f"Fotoğraf yoksa en az {MIN_WORDS} kelimeyle tarif edin: rengi, markası, üzerindeki yazı ya da çizikler."
+            )
         if report.lost_to < report.lost_from:
             raise ValueError("Bitiş tarihi, başlangıçtan önce olamaz.")
     except ValueError as e:
-        error = f"{e} Fotoğrafı da yeniden seçin." if image else str(e)
-        return render(request, "lost_new.html", user, 400, error=error, form=form)
+        return _form_page(request, user, form, f"{e} Fotoğrafı da yeniden seçin." if image else str(e))
 
     report.image_path = save_image(image) if image else None
     db.add(report)

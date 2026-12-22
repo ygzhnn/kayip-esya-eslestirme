@@ -13,10 +13,22 @@ for (const box of document.querySelectorAll("[data-photo]")) {
     if (file) preview.src = URL.createObjectURL(file);
     preview.classList.toggle("hidden", !file);
     box.querySelector("[data-photo-empty]").classList.toggle("invisible", Boolean(file));
+    input.form.toggleAttribute("data-has-photo", Boolean(file));
   };
   input.addEventListener("change", show);
   show();
 }
+
+// fotoğraf yoksa ayrıntılı tarif istenir; aynı kural lost.py'de de var
+const detail = document.querySelector("[data-min-words]");
+detail?.form.querySelector("button").addEventListener("click", () => {
+  const least = Number(detail.dataset.minWords);
+  const words = detail.value.split(/\s+/).filter(Boolean).length;
+  const enough = detail.form.hasAttribute("data-has-photo") || words >= least;
+  detail.setCustomValidity(
+    enough ? "" : `Fotoğraf yoksa en az ${least} kelimeyle tarif edin: rengi, markası, üzerindeki yazı ya da çizikler.`
+  );
+});
 
 // en geç tarih, en erken tarihten önce seçilemesin
 const from = document.getElementById("lost_from");

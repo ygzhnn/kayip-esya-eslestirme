@@ -11,7 +11,7 @@ from lostfound.db.session import SessionLocal
 from lostfound.images import delete_image, load_saved
 from lostfound.matching.extractor import can_extract, get_extractor
 from lostfound.matching.search import available_items, score_items
-from lostfound.matching.store import delete_features, has_features, load_features, save_features
+from lostfound.matching.store import delete_features, has_features, load_features, save_features, written_text
 from lostfound.notify.service import notify, was_sent
 
 log = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ def _process(db: Session, record: FoundItem | LostReport) -> int:
         if has_features(db, record):
             return 0
         image = load_saved(record.image_path) if record.image_path else None
-        features = get_extractor().extract(image, record.description if is_report else "")
+        features = get_extractor().extract(image, written_text(record), record.category)
         with _decision_lock:
             db.refresh(record)  # model çalışırken kapatılmış ya da silinmiş olabilir
             save_features(db, record, features)

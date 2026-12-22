@@ -53,7 +53,7 @@
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-semibold whitespace-nowrap transition-colors disabled:opacity-60; }
   .btn-main { @apply bg-pine text-white hover:bg-pine-dark; }
   .btn-plain { @apply border border-line bg-white text-ink hover:border-pine; }
-  .field { @apply w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-ink placeholder:text-soft/70 focus:border-pine; }
+  .field { @apply block w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-ink placeholder:text-soft/70 focus:border-pine; }
   .label { @apply mb-1.5 block font-medium; }
   .panel { @apply rounded-2xl bg-white p-5 sm:p-7; }
   .chip { @apply inline-block rounded-md px-2 py-0.5 text-sm font-medium whitespace-nowrap; }

@@ -15,7 +15,7 @@ from lostfound.matching import service as matching_service
 from lostfound.notify import mailer
 from lostfound.notify import service as notify_service
 from lostfound.web.main import app
-from tests.conftest import PASSWORD, STAFF_EMAIL, TODAY, FakeExtractor, add_item, add_report, photo
+from tests.conftest import PASSWORD, STAFF_EMAIL, TODAY, FakeExtractor, add_item, add_report, photo, statuses
 
 
 def test_candidates_are_visible_only_to_staff(staff, visitor, db, outbox):
@@ -169,6 +169,30 @@ def test_search_orders_by_similarity(staff, outbox):
     text = staff.post("/staff/search", files=photo("yeşil")).text
     assert text.index("Renk yeşil") < text.index("Renk turkuaz")
     assert "Renk mavi" not in text
+
+
+def test_report_without_photo_needs_detail(visitor, db):
+    data = {"email": "ali@example.com", "category": "Matara / termos", "lost_from": TODAY}
+    assert 'data-min-words="5"' in visitor.get("/lost/new").text
+    page = visitor.post("/lost/new", data=data | {"description": "yeşil matara, kapağı siyah"})
+    assert page.status_code == 400 and "en az 5 kelimeyle" in page.text
+    assert ">yeşil matara, kapağı siyah</textarea>" in page.text  # yazdığı silinmesin
+    assert "İlanınız alındı" in add_report(description="yeşil matara").text  # fotoğraf varsa kısa olabilir
+    page = visitor.post("/lost/new", data=data | {"description": "yeşil matara, kapağı siyah, çizik"})
+    assert "İlanınız alındı" in page.text
+    assert len(db.scalars(select(LostReport)).all()) == 2
+
+
+def test_description_is_compared_with_staff_note(visitor, staff, db):
+    data = {"email": "ali@example.com", "category": "Matara / termos", "lost_from": TODAY}
+    visitor.post("/lost/new", data=data | {"description": "yeşil matara, kapağı siyah, altı çizik"})
+    add_item(staff, "mavi")
+    assert statuses(db) == {}
+    add_item(staff, "mavi", description="yeşil, altında çizik var")
+    assert statuses(db) == {(1, 2): "suggested"}
+    # görevlinin kendi araması da notu görür
+    text = staff.post("/staff/search", data={"description": "yeşil"}).text
+    assert text.count(">Matara</h3>") == 1
 
 
 def test_form_errors(visitor, db):

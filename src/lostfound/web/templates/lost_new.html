@@ -4,11 +4,22 @@
 {% block content %}
 <div class="mx-auto max-w-4xl">
   <h1 class="text-3xl">Kayıp ilanı ver</h1>
-  <p class="mt-2 mb-6 text-soft">Fotoğraf veya tariften biri yeterli. İkisi birlikte daha iyi sonuç verir.</p>
-  <form method="post" enctype="multipart/form-data" class="panel grid gap-7 md:grid-cols-2" data-busy="Depoyla karşılaştırılıyor…">
+  <p class="mt-2 mb-6 text-soft">Fotoğrafınız varsa ekleyin, yoksa ayrıntılı bir tarif yeterli. İkisi birlikte daha iyi sonuç verir.</p>
+  <form method="post" enctype="multipart/form-data" class="group panel grid gap-7 md:grid-cols-2" data-busy="Kaydediliyor…">
     <div class="space-y-5">
       {{ ui.photo_input() }}
-      <div><label class="label" for="description">Tarif</label><textarea class="field" id="description" name="description" rows="5" maxlength="1000" placeholder="Rengi, markası, üzerindeki yazı veya çizikler">{{ form.description }}</textarea></div>
+      <div>
+        <label class="label" for="description">Tarif <span class="hidden font-normal text-soft group-data-has-photo:inline">(isteğe bağlı)</span></label>
+        <div class="mb-2.5 rounded-lg bg-mist px-4 py-3 group-data-has-photo:hidden" id="description-help">
+          <p class="font-medium">Fotoğrafınız yoksa eşyanızı tarifinizle arayacağız. En az {{ min_words }} kelimeyle şunları yazın:</p>
+          <ul class="mt-1.5 list-disc space-y-0.5 pl-5 text-soft marker:text-pine">
+            <li>Rengi ve malzemesi</li>
+            <li>Markası ya da üzerindeki yazı</li>
+            <li>Çizik, çıkartma, süs gibi ayırt eden bir iz</li>
+          </ul>
+        </div>
+        <textarea class="field" id="description" name="description" rows="4" maxlength="1000" aria-describedby="description-help" data-min-words="{{ min_words }}" placeholder="Siyah deri cüzdan, sağ altında M.K. yazıyor, arkasında uzun bir çizik var">{{ form.description }}</textarea>
+      </div>
     </div>
     <div class="flex flex-col gap-5">
       <div>{{ ui.category_select(form.category) }}</div>

@@ -16,6 +16,13 @@ def _owner_type(record: FoundItem | LostReport) -> str:
     return "found" if isinstance(record, FoundItem) else "lost"
 
 
+def written_text(record: FoundItem | LostReport) -> str:
+    """İlanda tarif, eşyada görevlinin yazdığı ad ve not."""
+    if isinstance(record, FoundItem):
+        return ". ".join(filter(None, (record.title, record.description)))
+    return record.description
+
+
 def save_features(db: Session, record: FoundItem | LostReport, features: Features) -> None:
     owner = {"owner_type": _owner_type(record), "owner_id": record.id}
     for kind in VECTOR_KINDS:
@@ -40,7 +47,7 @@ def load_features(db: Session, records: list[FoundItem] | list[LostReport]) -> d
     if not records:
         return {}
     owner = _owner_type(records[0])
-    missing = {r.id: r.description for r in records if (owner, r.id) not in _cache}
+    missing = {r.id: written_text(r) for r in records if (owner, r.id) not in _cache}
     if missing:
         loaded: dict[int, Features] = {}
         vectors = select(Embedding.owner_id, Embedding.kind, Embedding.dim, Embedding.vector)

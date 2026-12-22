@@ -13,15 +13,22 @@ sys.path.insert(0, str(ROOT / "src"))
 from lostfound.embeddings.clip_encoder import ClipEncoder  # noqa: E402
 from lostfound.embeddings.dino_encoder import DinoEncoder  # noqa: E402
 from lostfound.images import open_upload  # noqa: E402
-from lostfound.matching.extractor import split_text  # noqa: E402
+from lostfound.matching.extractor import describe  # noqa: E402
 from lostfound.matching.scorer import Features, score_pair  # noqa: E402
 from lostfound.ocr.postprocess import text_similarity  # noqa: E402
 from lostfound.ocr.reader import OcrReader  # noqa: E402
+from seed_demo import ITEMS  # noqa: E402
 
 
 def read_csv(path: Path) -> list[dict]:
     with open(path, encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
+
+
+def staff_text(row: dict) -> tuple[str, str]:
+    """Görevlinin yazdığı eşya adı ve seçtiği kategori; demo listesinde olmayan eşyada setteki kategori adı."""
+    title, category, _ = ITEMS.get(row["id"], (row["kategori"], "", ""))
+    return title, category
 
 
 def ranks(sim: np.ndarray) -> np.ndarray:
@@ -88,9 +95,14 @@ def main() -> None:
     }
 
     n = len(rows)
-    items = [Features(clip_img=clip_found[i], dino=dino_found[i], ocr_text=ocr_found[i].text) for i in range(n)]
+    staff = [staff_text(r) for r in rows]
+    titles = [clip.encode_texts(describe(title, category)) for title, category in staff]
+    items = [
+        Features(clip_img=clip_found[i], clip_txt=titles[i], dino=dino_found[i], ocr_text=ocr_found[i].text)
+        for i in range(n)
+    ]
     photo = [dict(clip_img=clip_owner[i], dino=dino_owner[i], ocr_text=ocr_owner[i].text) for i in range(n)]
-    text = [dict(clip_txt=clip.encode_texts(split_text(t)), description=t) for t in texts]
+    text = [dict(clip_txt=clip.encode_texts(describe(t, s[1])), description=t) for t, s in zip(texts, staff)]
     queries = {
         "SKOR foto": [Features(**p) for p in photo],
         "SKOR tarif": [Features(**t) for t in text],

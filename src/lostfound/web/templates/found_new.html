@@ -9,7 +9,7 @@
     <div class="space-y-5">
       {{ ui.photo_input(true) }}
       <p class="text-sm text-soft">Eşya kareyi doldursun, varsa yazısı okunsun.</p>
-      <div><label class="label" for="description">Not <span class="font-normal text-soft">(isteğe bağlı, yalnızca görevli görür)</span></label><textarea class="field" id="description" name="description" rows="3" maxlength="1000">{{ form.description }}</textarea></div>
+      <div><label class="label" for="description">Not <span class="font-normal text-soft">(isteğe bağlı, yalnızca görevli görür)</span></label><textarea class="field" id="description" name="description" rows="3" maxlength="1000" placeholder="Markası, üzerindeki yazı, çizikler">{{ form.description }}</textarea><p class="mt-1.5 text-sm text-soft">İlanlardaki tarif, buraya yazdıklarınızla da karşılaştırılır.</p></div>
     </div>
     <div class="flex flex-col gap-5">
       <div><label class="label" for="title">Eşya adı</label><input class="field" id="title" name="title" maxlength="100" value="{{ form.title }}" placeholder="Siyah cüzdan" required></div>
