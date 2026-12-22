@@ -24,9 +24,9 @@ adaylardan birini eşleştirince ilan sahibine **e-posta** gider.
 | İlan veren | Görevli |
 |---|---|
 | Giriş yapmaz, e-posta adresini yazar | Giriş yapar (hesabı `create_staff.py` ile açılır) |
-| Kayıp ilanı verir (fotoğraf ve/veya tarif, konum, tarih aralığı) | Bulunan eşya kaydeder (fotoğraf, kategori, konum, tarih) |
-| İlanının durumunu görür ("görevli kontrolü bekleniyor") | Arama yapar, tüm ilanları ve ilan başına ilk 3 adayı görür |
-| Onaylanan eşyasını görür | Eşleşmeyi onaylar / reddeder, teslim kodunu sorup eşyayı "teslim edildi" yapar |
+| Kayıp ilanı verir (fotoğraf ve/veya tarif, konum, tarih aralığı); fotoğrafı yoksa ayrıntılı tarif yazar | Bulunan eşya kaydeder (fotoğraf, ad, kategori, konum, tarih, isteğe bağlı not) |
+| İlanının durumunu görür; aday çıktığı söylenmez, eşleşme olursa e-posta geleceği yazar | Arama yapar, tüm ilanları ve ilan başına ilk 3 adayı görür |
+| Onaylanan eşyasını, haber e-postası gittikten sonra görür | Eşleşmeyi onaylar / reddeder, teslim kodunu sorup eşyayı "teslim edildi" yapar |
 | E-posta bildirimi ve teslim kodu alır | Yanlış onayı geri alır, elenen adayı geri getirir, gitmeyen e-postayı yeniden gönderir |
 | İlanını kapatır, kapalı ilanını siler | Aday çıkmayan ilanı, aramada bulduğu eşyayla kendisi eşleştirir |
 | | İlanının adresini kaybeden kişi için ilanı kapatır, siler |
@@ -75,7 +75,7 @@ flowchart LR
 | Sorgu | Kullanılan sinyaller |
 |---|---|
 | Sadece fotoğraf | DINOv2 görsel–görsel + CLIP görsel–görsel + OCR metni |
-| Sadece tarif | CLIP metin→görsel + tarifteki kelimeler ↔ OCR metni (ör. "Samsung", "ODTÜ") |
+| Sadece tarif | CLIP metin→görsel + CLIP metin→metin (görevlinin yazdığı ad ve not) + tarifteki kelimeler ↔ OCR metni (ör. "Samsung", "ODTÜ") |
 | Fotoğraf + tarif | Hepsi |
 
 ### Skor
@@ -90,6 +90,14 @@ skor = w_dino·sim_dino + w_clip_img·sim_clip_img + w_clip_txt·sim_clip_txt + 
   gözden kaçmaz.
 - **Görevlinin araması:** Puanı 0,15'in altındaki eşyalar gösterilmez; seçilen kategoridekiler ve ilanın kendi
   kategorisindekiler ise puanı ne olursa olsun listelenir. İlandan arama önce ilanın kategorisini açar.
+- **Fotoğrafsız ilan:** Tarif en az 5 kelime olmalı (`min_description_words`), form neleri yazmak gerektiğini söyler.
+  Yapay sette elle yazılmış tariflerle denendi: ayırt eden bir iz anlatan 60 tarifin hepsinde doğru eşya ilk 3 adayın
+  içindeydi. "Çok sevdiğim bir kartlıktı, bulan haber versin" gibi uzun ama ayrıntısız tariflerde bu sayı 15'te 5-12'ye
+  düştü.
+- **Görevlinin yazısı:** Tarif, eşyanın fotoğrafından başka görevlinin yazdığı ad ve notla da karşılaştırılır
+  (`ranges.note`). Not tarife fotoğraftan daha çok benziyorsa ikisinin ortalaması alınır; ilgisiz bir not puanı düşürmez.
+- **Kategori adı:** CLIP'e verilen tarifin sonuna kategori eklenir ("siyah, köşesi çizik, cüzdan / kartlık"); eşyanın ne
+  olduğunu yazmayan kişinin tarifi de doğru türe bakar.
 - **Uzun tarif:** CLIP yaklaşık 40 kelimeden sonrasını görmediği için tarif 35 kelimelik, üst üste binen parçalara
   bölünür; en iyi parça sayılır.
 - **Yazı:** Fotoğraftaki her yazı dört yönde okunur, emin olunan okumalar saklanır. Tarifte yazıdan söz edilmemesi puan düşürmez.
@@ -99,12 +107,13 @@ skor = w_dino·sim_dino + w_clip_img·sim_clip_img + w_clip_txt·sim_clip_txt + 
 
 1. Görevli bulunan eşyayı kaydeder → embedding + OCR üretilir.
 2. Arka planda tüm **açık** ilanlarla skor hesaplanır.
-3. Eşiği geçen her ilan için `matches` kaydı (`suggested`) açılır. İlan sahibi kendi sayfasında yalnızca
-   "görevli kontrolü bekleniyor" yazısını görür. Adres doğrulanmadığı için ilan verilince e-posta gönderilmez.
+3. Eşiği geçen her ilan için `matches` kaydı (`suggested`) açılır. İlan sahibinin sayfası değişmez; aday olsa da olmasa
+   da "Eşleşme olursa e-posta ile bilgilendirileceksiniz." yazar. Adres doğrulanmadığı için ilan verilince e-posta
+   gönderilmez.
 4. Görevli ilk 3 adaydan birini eşleştirince ilan sahibine teslim kodunun ve ilan bağlantısının olduğu "Eşyanızı teslim
    alabilirsiniz" e-postası gider. Doğru eşya aday olmadıysa görevli ilandaki "Depoda ara" ile bulup aynı düğmeyle eşleştirir.
 5. Aynı onay için ikinci kez e-posta gitmez (`notifications` tablosu); geri alınıp yeniden eşleştirilirse gider.
-   Gönderilemezse görevli "Yeniden gönder"i görür.
+   Gönderilemezse görevli "Yeniden gönder"i görür; ilan sahibinin sayfasında e-posta gidene kadar eşya görünmez.
 6. Görevli onayı geri alırsa kişiye düzeltme e-postası gider, ilan yeniden açılır ve bu arada gelen kayıtlarla da karşılaştırılır.
 
 Ters yön de çalışır: yeni ilan verildiğinde mevcut bulunan eşyalarla hemen karşılaştırılır, adaylar görevliye düşer.
@@ -140,7 +149,7 @@ kayip-esya-eslestirme/
 ├── tests/
 ├── configs/default.yaml
 ├── data/                    # git'e girmez: images/, lostfound.db, eval/
-├── docs/PLAN.md
+├── docs/                    # PLAN.md, TEST.md (elle test rehberi), görseller, test fotoğrafları
 ├── Dockerfile
 ├── docker-compose.yml       # app + mailpit
 ├── requirements.txt         # testler için ayrıca requirements-dev.txt
@@ -182,8 +191,8 @@ Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kay
 |---|---|---|
 | Herkes | `GET /` | Tanıtım |
 | Herkes | `GET/POST /lost/new` | Kayıp ilanı ver |
-| İlan sahibi | `GET /lost/{token}` | İlanın durumu, onaylanınca bulunan eşya ve teslim kodu |
-| İlan sahibi | `GET /lost/{token}/photo`, `/item` | İlan fotoğrafı; onaylanınca eşyanın fotoğrafı |
+| İlan sahibi | `GET /lost/{token}` | İlanın durumu; onay e-postası gidince bulunan eşya ve teslim kodu |
+| İlan sahibi | `GET /lost/{token}/photo`, `/item` | İlan fotoğrafı; onay e-postası gidince eşyanın fotoğrafı |
 | İlan sahibi | `POST /lost/{token}/close`, `/delete` | İlanı kapat, kapalı ilanı sil |
 | Görevli | `GET/POST /login`, `POST /logout` | Giriş, çıkış |
 | Görevli | `GET /staff/matches` | Teslim bekleyenler ve ilan başına ilk 3 aday |

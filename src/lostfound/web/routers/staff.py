@@ -318,5 +318,6 @@ def search(
     if image is None and not description:  # yalnızca ilan seçili, onun fotoğrafı ve tarifiyle ara
         query = load_features(db, [report]).get(report.id)
     else:
-        query = get_extractor().extract(image, description) if can_extract() else None
+        kind = category or (report.category if report else "")
+        query = get_extractor().extract(image, description, kind) if can_extract() else None
     return _show_results(request, user, db, query, form, report)

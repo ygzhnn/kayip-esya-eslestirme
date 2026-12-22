@@ -89,7 +89,7 @@ def test_staff_closes_and_deletes_a_report(staff, visitor, db, outbox):
 
 
 def test_staff_reports_for_someone_at_the_desk(staff):
-    data = {"email": "ali@example.com", "description": "yeşil matara", "category": "Diğer", "lost_from": "2026-01-01"}
+    data = {"email": "ali@example.com", "description": "yeşil matara, kapağı siyah, altı çizik", "category": "Diğer", "lost_from": "2026-01-01"}
     page = staff.post("/lost/new", data=data)
     assert page.url.path.startswith("/lost/") and "Çıkış" in page.text
 

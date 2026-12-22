@@ -46,7 +46,7 @@ _gensalt = passwords.bcrypt.gensalt
 class FakeExtractor:
     """Model yerine rengi vektör olarak kullanır."""
 
-    def extract(self, image, description=""):
+    def extract(self, image, description="", category=""):
         f = Features(description=description)
         if image is not None:
             rgb = np.array(image, dtype=np.float32).mean(axis=(0, 1))

@@ -7,6 +7,9 @@ node_modules/
 .idea/
 .vscode/
 
+# TEST.md'nin yazdırılabilir kopyası
+docs/TEST.pdf
+
 # veri ve modeller yerelde kalır
 data/*
 !data/.gitkeep

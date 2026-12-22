@@ -15,17 +15,19 @@ from lostfound.matching import service as matching_service
 from lostfound.notify import mailer
 from lostfound.notify import service as notify_service
 from lostfound.web.main import app
-from tests.conftest import PASSWORD, STAFF_EMAIL, TODAY, FakeExtractor, add_item, add_report, photo
+from tests.conftest import PASSWORD, STAFF_EMAIL, TODAY, FakeExtractor, add_item, add_report, photo, statuses
 
 
 def test_candidates_are_visible_only_to_staff(staff, visitor, db, outbox):
     url = add_report().url.path
+    before = visitor.get(url).text
     add_item(staff, title="Çizikli termos", location="Kuzey bahçesi")
     match = db.scalars(select(Match)).one()
 
     assert outbox == []
     page = visitor.get(url).text
-    assert "görevli kontrolü bekleniyor" in page
+    assert "Eşleşme olursa e-posta ile bilgilendirileceksiniz." in page
+    assert page == before  # aday çıktığı sayfadan anlaşılmaz
     hidden = ("Çizikli termos", "Kuzey bahçesi", "/images/", "/item", "benzer</span>", "teslim kodu")
     assert not any(s in page for s in hidden)
     assert visitor.get(f"{url}/item").status_code == 404
@@ -71,10 +73,11 @@ def test_item_found_before_loss_does_not_match(staff, db, outbox):
     assert db.scalars(select(Match)).all() == []
 
 
-def test_new_report_finds_stored_item_without_mail(staff, outbox):
-    assert "Henüz benzeyen bir eşya gelmedi" in add_report().text
+def test_new_report_finds_stored_item_without_mail(staff, db, outbox):
     add_item(staff)
-    assert "görevli kontrolü bekleniyor" in add_report().text
+    page = add_report().text
+    assert "bilgilendirileceksiniz.</strong> İletiyi ali@example.com adresine" in page
+    assert statuses(db) == {(1, 1): "suggested"}
     assert outbox == []
 
 
@@ -95,17 +98,23 @@ def test_confirm_and_return(staff, db, outbox):
     assert [r.status for r in db.scalars(select(LostReport).order_by(LostReport.id))] == ["closed", "open"]
 
 
-def test_mail_failure_keeps_match(staff, db, monkeypatch):
+def test_mail_failure_keeps_match(staff, visitor, db, monkeypatch):
     def fail(*_):
         raise OSError("sunucu yok")
 
     monkeypatch.setattr(notify_service, "send_mail", fail)
-    add_report(), add_item(staff)
+    url = add_report().url.path
+    add_item(staff)
     match = db.scalars(select(Match)).one()
     staff.post(f"/staff/matches/{match.id}/confirm")
     db.refresh(match)
     assert match.status == "confirmed"
     assert db.scalars(select(Notification)).one().error == "sunucu yok"
+    # e-posta gitmeden ilan sahibine bulundu denmez
+    page = visitor.get(url).text
+    assert "Aranıyor" in page and "bilgilendirileceksiniz" in page
+    assert not any(s in page for s in ("Bulundu", "Matara</h3>", "teslim kodu"))
+    assert visitor.get(f"{url}/item").status_code == 404
     assert "Yeniden gönder" in staff.get("/staff/matches").text
     assert "yine gönderilemedi" in staff.post(f"/staff/matches/{match.id}/mail").text
 
@@ -113,6 +122,9 @@ def test_mail_failure_keeps_match(staff, db, monkeypatch):
     monkeypatch.setattr(notify_service, "send_mail", lambda to, *_: sent.append(to))
     assert "Yeniden gönder" not in staff.post(f"/staff/matches/{match.id}/mail").text
     assert sent == ["ali@example.com"]
+    page = visitor.get(url).text
+    assert "Bulundu" in page and "Bilgileri ali@example.com adresine de gönderdik." in page
+    assert visitor.get(f"{url}/item").status_code == 200
 
 
 def test_staff_pages_open(staff):
@@ -169,6 +181,30 @@ def test_search_orders_by_similarity(staff, outbox):
     text = staff.post("/staff/search", files=photo("yeşil")).text
     assert text.index("Renk yeşil") < text.index("Renk turkuaz")
     assert "Renk mavi" not in text
+
+
+def test_report_without_photo_needs_detail(visitor, db):
+    data = {"email": "ali@example.com", "category": "Matara / termos", "lost_from": TODAY}
+    assert 'data-min-words="5"' in visitor.get("/lost/new").text
+    page = visitor.post("/lost/new", data=data | {"description": "yeşil matara, kapağı siyah"})
+    assert page.status_code == 400 and "en az 5 kelimeyle" in page.text
+    assert ">yeşil matara, kapağı siyah</textarea>" in page.text  # yazdığı silinmesin
+    assert "İlanınız alındı" in add_report(description="yeşil matara").text  # fotoğraf varsa kısa olabilir
+    page = visitor.post("/lost/new", data=data | {"description": "yeşil matara, kapağı siyah, çizik"})
+    assert "İlanınız alındı" in page.text
+    assert len(db.scalars(select(LostReport)).all()) == 2
+
+
+def test_description_is_compared_with_staff_note(visitor, staff, db):
+    data = {"email": "ali@example.com", "category": "Matara / termos", "lost_from": TODAY}
+    visitor.post("/lost/new", data=data | {"description": "yeşil matara, kapağı siyah, altı çizik"})
+    add_item(staff, "mavi")
+    assert statuses(db) == {}
+    add_item(staff, "mavi", description="yeşil, altında çizik var")
+    assert statuses(db) == {(1, 2): "suggested"}
+    # görevlinin kendi araması da notu görür
+    text = staff.post("/staff/search", data={"description": "yeşil"}).text
+    assert text.count(">Matara</h3>") == 1
 
 
 def test_form_errors(visitor, db):

@@ -10,11 +10,15 @@ scoring:
     dino: [0.10, 0.80]
     clip_img: [0.45, 0.90]
     clip_txt: [0.08, 0.35]
+    # tarif ile görevlinin yazdığı ad ve not; ayrı ağırlığı yok, tarif puanını yükseltir
+    note: [0.55, 0.95]
     ocr: [0.0, 1.0]
   # aday eşiği düşük tutulur, son kararı görevli verir
   auto_match_threshold: 0.50
   # ilan ve eşya farklı kategoride kaydedildiyse puandan düşülür
   category_penalty: 0.10
+  # fotoğrafsız ilanda tarif en az bu kadar kelime olmalı
+  min_description_words: 5
   # görevliye ilan başına gösterilen aday sayısı
   max_candidates: 3
   # aynı ilanın adayları bu kadar yakınsa görevli uyarılır
