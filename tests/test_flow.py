@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import select, update
 
+from lostfound.auth.users import create_user
 from lostfound.config import get_settings
 from lostfound.db.models import Embedding, FoundItem, LostReport, Match, Notification
 from lostfound.db.session import SessionLocal
@@ -14,22 +15,21 @@ from lostfound.matching import service as matching_service
 from lostfound.notify import mailer
 from lostfound.notify import service as notify_service
 from lostfound.web.main import app
-from tests.conftest import PASSWORD, TODAY, FakeExtractor, add_item, add_report, photo
+from tests.conftest import PASSWORD, STAFF_EMAIL, TODAY, FakeExtractor, add_item, add_report, photo
 
 
-def test_candidates_are_visible_only_to_staff(login, db, outbox):
-    member, staff = login("ali@example.com"), login("gorevli@example.com", "staff")
-    add_report(member)
+def test_candidates_are_visible_only_to_staff(staff, visitor, db, outbox):
+    url = add_report().url.path
     add_item(staff, title="Çizikli termos", location="Kuzey bahçesi")
     match = db.scalars(select(Match)).one()
-    photo_url = f"/images/found/{match.found_item_id}"
 
     assert outbox == []
-    page = member.get("/me/reports").text
+    page = visitor.get(url).text
     assert "görevli kontrolü bekleniyor" in page
-    assert not any(s in page for s in ("Çizikli termos", "Kuzey bahçesi", "/images/found/", "benzer</span>"))
-    assert member.get(photo_url).status_code == 404
-    assert member.get("/staff/search").status_code == 403
+    hidden = ("Çizikli termos", "Kuzey bahçesi", "/images/", "/item", "benzer</span>", "teslim kodu")
+    assert not any(s in page for s in hidden)
+    assert visitor.get(f"{url}/item").status_code == 404
+    assert visitor.get(f"/images/found/{match.found_item_id}").url.path == "/login"
     assert "Çizikli termos" in staff.get("/staff/matches").text
 
     staff.post(f"/staff/matches/{match.id}/confirm")
@@ -37,16 +37,17 @@ def test_candidates_are_visible_only_to_staff(login, db, outbox):
     db.refresh(match)
     notify_service.notify(db, match, "match_confirmed")
     assert len(outbox) == 1  # aynı mail iki kez gitmez
-    assert "Çizikli termos" in member.get("/me/reports").text
-    assert member.get(photo_url).status_code == 200
-    assert login("veli@example.com").get(photo_url).status_code == 404
+    assert "Çizikli termos" in visitor.get(url).text
+    assert visitor.get(f"{url}/item").headers["content-type"] == "image/jpeg"
+    other = add_report("veli@example.com").url.path
+    assert "Çizikli termos" not in visitor.get(other).text
+    assert visitor.get(f"{other}/item").status_code == 404
 
 
-def test_staff_sees_best_three(login, db, outbox):
-    staff = login("gorevli@example.com", "staff")
+def test_staff_sees_best_three(staff, db, outbox):
     for n in range(4):
         add_item(staff, title=f"Aday {n}")
-    add_report(login("ali@example.com"))
+    add_report()
     page = staff.get("/staff/matches").text
     assert page.count("Bununla eşleştir") == 3
     assert "1 aday var" in page
@@ -56,31 +57,29 @@ def test_staff_sees_best_three(login, db, outbox):
     assert "1 aday var" not in page
 
 
-def test_different_item_does_not_match(login, db, outbox):
-    add_report(login("ali@example.com"), "kırmızı")
-    add_item(login("gorevli@example.com", "staff"), "mavi")
+def test_different_item_does_not_match(staff, db, outbox):
+    add_report(color="kırmızı")
+    add_item(staff, "mavi")
     assert db.scalars(select(Match)).all() == []
     assert outbox == []
 
 
-def test_item_found_before_loss_does_not_match(login, db, outbox):
-    add_report(login("ali@example.com"))
+def test_item_found_before_loss_does_not_match(staff, db, outbox):
+    add_report()
     yesterday = (date.today() - timedelta(days=1)).isoformat()
-    add_item(login("gorevli@example.com", "staff"), found_at=yesterday)
+    add_item(staff, found_at=yesterday)
     assert db.scalars(select(Match)).all() == []
 
 
-def test_new_report_finds_stored_item_without_mail(login, db, outbox):
-    add_item(login("gorevli@example.com", "staff"))
-    r = add_report(login("ali@example.com"))
-    assert "görevli kontrol edecek" in r.text
+def test_new_report_finds_stored_item_without_mail(staff, outbox):
+    assert "Henüz benzeyen bir eşya gelmedi" in add_report().text
+    add_item(staff)
+    assert "görevli kontrolü bekleniyor" in add_report().text
     assert outbox == []
 
 
-def test_confirm_and_return(login, db, outbox):
-    ali, veli = login("ali@example.com"), login("veli@example.com")
-    staff = login("gorevli@example.com", "staff")
-    add_report(ali), add_report(veli), add_item(staff)
+def test_confirm_and_return(staff, db, outbox):
+    add_report(), add_report("veli@example.com"), add_item(staff)
     first, second = db.scalars(select(Match).order_by(Match.id)).all()
     outbox.clear()
 
@@ -96,14 +95,12 @@ def test_confirm_and_return(login, db, outbox):
     assert [r.status for r in db.scalars(select(LostReport).order_by(LostReport.id))] == ["closed", "open"]
 
 
-def test_mail_failure_keeps_match(login, db, monkeypatch):
+def test_mail_failure_keeps_match(staff, db, monkeypatch):
     def fail(*_):
         raise OSError("sunucu yok")
 
     monkeypatch.setattr(notify_service, "send_mail", fail)
-    add_report(login("ali@example.com"))
-    staff = login("gorevli@example.com", "staff")
-    add_item(staff)
+    add_report(), add_item(staff)
     match = db.scalars(select(Match)).one()
     staff.post(f"/staff/matches/{match.id}/confirm")
     db.refresh(match)
@@ -118,36 +115,24 @@ def test_mail_failure_keeps_match(login, db, monkeypatch):
     assert sent == ["ali@example.com"]
 
 
-def test_roles_and_ownership(login, db, outbox):
-    ali, veli = login("ali@example.com"), login("veli@example.com")
-    staff = login("gorevli@example.com", "staff")
-    add_report(ali)
-    report = db.scalars(select(LostReport)).one()
-
-    assert ali.get("/staff/matches").status_code == 403
-    assert add_item(ali).status_code == 403
-    assert veli.get(f"/images/lost/{report.id}").status_code == 404
-    assert ali.get(f"/images/lost/{report.id}").status_code == 200
-    assert staff.get(f"/images/lost/{report.id}").status_code == 200
-    assert veli.post(f"/lost/{report.id}/close").status_code == 404
-    assert TestClient(app).get("/staff/search", follow_redirects=False).headers["location"] == "/login"
-    for page in ("/staff/matches", "/staff/found", "/staff/found/new", "/staff/reports", "/staff/search"):
-        assert staff.get(page).status_code == 200
+def test_staff_pages_open(staff):
+    add_report(), add_item(staff)
+    pages = ("/staff/matches", "/staff/found", "/staff/found/new", "/staff/reports", "/staff/search")
+    for page in (*pages, "/images/lost/1", "/images/found/1"):
+        assert staff.get(page, follow_redirects=False).status_code == 200
 
 
-def test_delete_closed_report(login, db, outbox):
-    ali, veli = login("ali@example.com"), login("veli@example.com")
-    add_report(ali), add_report(veli)
-    add_item(login("gorevli@example.com", "staff"))
+def test_delete_closed_report(staff, visitor, db, outbox):
+    url = add_report().url.path
+    add_report("veli@example.com"), add_item(staff)
     report, other = db.scalars(select(LostReport).order_by(LostReport.id)).all()
     image = get_settings().image_path / report.image_path
-    url = f"/lost/{report.id}"
 
-    assert ali.post(f"{url}/delete").status_code == 409  # önce kapatılmalı
-    ali.post(f"{url}/close")
-    assert veli.post(f"{url}/delete").status_code == 404
+    assert visitor.post(f"{url}/delete").status_code == 409  # önce kapatılmalı
+    visitor.post(f"{url}/close")
     assert image.exists()
-    assert "İlan silindi" in ali.post(f"{url}/delete").text
+    assert "İlan silindi" in visitor.post(f"{url}/delete").text
+    assert visitor.get(url).status_code == 404
 
     db.expire_all()
     assert not image.exists()
@@ -156,29 +141,29 @@ def test_delete_closed_report(login, db, outbox):
     assert {e.owner_id for e in db.scalars(select(Embedding).where(Embedding.owner_type == "lost"))} == {other.id}
 
 
-def test_returned_report_is_kept(login, db, outbox):
-    ali, staff = login("ali@example.com"), login("gorevli@example.com", "staff")
-    add_report(ali), add_item(staff)
+def test_returned_report_is_kept(staff, visitor, db, outbox):
+    url = add_report().url.path
+    add_item(staff)
     match = db.scalars(select(Match)).one()
     staff.post(f"/staff/matches/{match.id}/confirm")
     staff.post(f"/staff/found/{match.found_item_id}/returned")
-    assert "/delete" not in ali.get("/me/reports").text
-    assert ali.post(f"/lost/{match.lost_report_id}/delete").status_code == 409
+    page = visitor.get(url).text
+    assert "Eşyanız teslim edildi" in page and "teslim kodu" not in page
+    for client, page, address in ((visitor, url, url), (staff, "/staff/reports", "/staff/reports/1")):
+        assert "/delete" not in client.get(page).text
+        assert client.post(f"{address}/delete").status_code == 409
 
 
-def test_close_candidates_show_warning(login, outbox):
-    staff = login("gorevli@example.com", "staff")
-    add_report(login("ali@example.com"))
-    add_item(staff)
+def test_close_candidates_show_warning(staff, outbox):
+    add_report(), add_item(staff)
     assert "birbirine çok benziyor" not in staff.get("/staff/matches").text
     add_item(staff)
     page = staff.get("/staff/matches").text
     assert page.count("birbirine çok benziyor") == 1
-    assert page.count("ali arıyor") == 1
+    assert page.count(">ali@example.com</p>") == 1
 
 
-def test_search_orders_by_similarity(login, outbox):
-    staff = login("gorevli@example.com", "staff")
+def test_search_orders_by_similarity(staff, outbox):
     for color in ("turkuaz", "mavi", "yeşil"):
         add_item(staff, color, title=f"Renk {color}")
     text = staff.post("/staff/search", files=photo("yeşil")).text
@@ -186,41 +171,38 @@ def test_search_orders_by_similarity(login, outbox):
     assert "Renk mavi" not in text
 
 
-def test_form_errors(login, db):
-    ali = login("ali@example.com")
+def test_form_errors(visitor, db):
     bad_file = {"photo": ("a.jpg", b"resim degil", "image/jpeg")}
-    data = {"category": "Diğer", "lost_from": TODAY}
-    assert "Dosya açılamadı" in ali.post("/lost/new", data=data, files=bad_file).text
-    assert "tarif edin" in ali.post("/lost/new", data=data).text
+    data = {"email": "ali@example.com", "category": "Diğer", "lost_from": TODAY}
+    assert "Dosya açılamadı" in visitor.post("/lost/new", data=data, files=bad_file).text
+    assert "tarif edin" in visitor.post("/lost/new", data=data).text
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
-    assert "ileri bir tarih" in add_report(ali, lost_from=tomorrow).text
+    assert "ileri bir tarih" in add_report(lost_from=tomorrow).text
     assert db.scalars(select(LostReport)).all() == []
 
 
-def test_register_and_login():
-    client = TestClient(app)
-    form = {"name": "Ayşe", "email": "Ayse@Example.com", "password": PASSWORD}
-    assert "En az 8" in client.get("/register").text
-    assert "en az 8" in client.post("/register", data=form | {"password": "kisa"}).text
-    assert "Hesabınız açıldı" in client.post("/register", data=form | {"role": "staff"}).text
-    assert client.get("/staff/matches").status_code == 403
-    client.post("/logout")
-    assert "bir hesap var" in client.post("/register", data=form).text
-    assert client.post("/login", data={"email": form["email"], "password": "yanlis-sifre"}).status_code == 400
-    assert client.post("/login", data={"email": "ayse@example.com", "password": PASSWORD}).status_code == 200
+def test_login_and_logout(staff):
+    assert staff.get("/").url.path == staff.get("/login").url.path == "/staff/matches"
+    assert staff.post("/logout").url.path == "/"
+    assert staff.get("/staff/matches").url.path == "/login"
+    wrong = {"email": STAFF_EMAIL, "password": "yanlis-sifre"}
+    assert staff.post("/login", data=wrong).status_code == 400
+    assert staff.post("/login", data={"email": "yok@example.com", "password": PASSWORD}).status_code == 400
+    form = {"email": f" {STAFF_EMAIL.title()} ", "password": PASSWORD}
+    assert staff.post("/login", data=form).url.path == "/staff/matches"
 
 
-def test_undo_wrong_match(login, db, outbox):
-    ali, veli = login("ali@example.com"), login("veli@example.com")
-    staff = login("gorevli@example.com", "staff")
-    add_report(ali), add_report(veli), add_item(staff), add_item(staff)
+def test_undo_wrong_match(staff, visitor, db, outbox):
+    url = add_report().url.path
+    add_report("veli@example.com"), add_item(staff), add_item(staff)
     matches = {(m.lost_report_id, m.found_item_id): m for m in db.scalars(select(Match))}
     wrong = matches[1, 1]
     staff.post(f"/staff/matches/{matches[2, 2].id}/reject")
     staff.post(f"/staff/matches/{wrong.id}/confirm")
     outbox.clear()
 
-    assert ali.post(f"/staff/matches/{wrong.id}/undo").status_code == 403
+    assert visitor.get(f"{url}/item").status_code == 200
+    assert visitor.post(f"/staff/matches/{wrong.id}/undo").url.path == "/login"
     assert "geri alındı" in staff.post(f"/staff/matches/{wrong.id}/undo").text
     assert outbox == [("ali@example.com", "Eşleşme geri alındı")]
     db.expire_all()
@@ -231,14 +213,13 @@ def test_undo_wrong_match(login, db, outbox):
         (2, 1): "suggested",
         (2, 2): "rejected",
     }
-    assert ali.get("/images/found/1").status_code == 404
+    assert visitor.get(f"{url}/item").status_code == 404
+    assert "teslim kodu" not in visitor.get(url).text
     assert staff.post(f"/staff/matches/{wrong.id}/undo").status_code == 409
 
 
-def test_stale_confirm_is_refused(login, db, outbox):
-    ali, veli = login("ali@example.com"), login("veli@example.com")
-    staff = login("gorevli@example.com", "staff")
-    add_report(ali), add_report(veli), add_item(staff)
+def test_stale_confirm_is_refused(staff, db, outbox):
+    add_report(), add_report("veli@example.com"), add_item(staff)
     first, second = db.scalars(select(Match).order_by(Match.id)).all()
     staff.post(f"/staff/matches/{first.id}/confirm")
     assert second.status == "suggested"  # bu oturum eski durumu görüyor
@@ -246,17 +227,17 @@ def test_stale_confirm_is_refused(login, db, outbox):
     assert len(outbox) == 1
 
 
-def test_closed_report_gets_no_candidates(login, db, outbox):
-    ali, staff = login("ali@example.com"), login("gorevli@example.com", "staff")
-    add_report(ali, "kırmızı"), add_item(staff)
-    ali.post("/lost/1/close")
+def test_closed_report_gets_no_candidates(staff, visitor, db, outbox):
+    url = add_report(color="kırmızı").url.path
+    add_item(staff)
+    assert "İlan kapatıldı" in visitor.post(f"{url}/close").text
     db.add(Match(lost_report_id=1, found_item_id=1, score=0.9, breakdown={}))
     db.commit()
-    assert "ali arıyor" not in staff.get("/staff/matches").text
+    assert "ali@example.com" not in staff.get("/staff/matches").text
     assert staff.post("/staff/matches/1/confirm").status_code == 409
 
 
-def test_report_closed_while_model_runs(login, db, outbox, monkeypatch):
+def test_report_closed_while_model_runs(staff, db, outbox, monkeypatch):
     class SlowExtractor(FakeExtractor):
         def extract(self, *args):
             with SessionLocal() as other:
@@ -264,43 +245,40 @@ def test_report_closed_while_model_runs(login, db, outbox, monkeypatch):
                 other.commit()
             return super().extract(*args)
 
-    add_item(login("gorevli@example.com", "staff"))
+    add_item(staff)
     monkeypatch.setattr(matching_service, "get_extractor", SlowExtractor)
-    add_report(login("ali@example.com"))
+    add_report()
     assert db.scalars(select(Match)).all() == []
 
 
-def test_startup_completes_interrupted_matching(login, db, outbox, monkeypatch):
+def test_startup_completes_interrupted_matching(staff, db, outbox, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(matching_service, "_match", lambda *_: 1 / 0)
-        assert "birazdan yapılacak" in add_report(login("ali@example.com")).text
-        add_item(login("gorevli@example.com", "staff"))
+        assert "birazdan yapılacak" in add_report().text
+        add_item(staff)
     assert db.scalars(select(Match)).all() == []
     matching_service.process_pending()
     matching_service.process_pending()
     assert len(db.scalars(select(Match)).all()) == 1
 
 
-def test_huge_image_is_refused(login):
-    buffer = io.BytesIO()
-    Image.new("1", (8000, 8000)).save(buffer, "PNG")
-    files = {"photo": ("a.png", buffer.getvalue(), "image/png")}
-    data = {"category": "Diğer", "lost_from": TODAY}
-    assert "çözünürlüğü çok yüksek" in login("ali@example.com").post("/lost/new", data=data, files=files).text
+def test_unusable_images_are_refused(visitor, db):
+    for image, message in (
+        (Image.new("1", (8000, 8000)), "çözünürlüğü çok yüksek"),
+        (Image.new("RGB", (1600, 1)), "çok ince"),
+    ):
+        buffer = io.BytesIO()
+        image.save(buffer, "PNG")
+        files = {"photo": ("a.png", buffer.getvalue(), "image/png")}
+        data = {"email": "ali@example.com", "category": "Diğer", "lost_from": TODAY}
+        assert message in visitor.post("/lost/new", data=data, files=files).text
+    assert db.scalars(select(LostReport)).all() == []
 
 
-def test_line_thin_image_is_refused(login):
-    buffer = io.BytesIO()
-    Image.new("RGB", (1600, 1)).save(buffer, "PNG")
-    files = {"photo": ("a.png", buffer.getvalue(), "image/png")}
-    data = {"category": "Diğer", "lost_from": TODAY}
-    assert "çok ince" in login("ali@example.com").post("/lost/new", data=data, files=files).text
-
-
-def test_login_is_throttled(login):
-    login("ali@example.com"), login("veli@example.com")
+def test_login_is_throttled(staff, db):
+    create_user(db, "veli@example.com", "Veli", PASSWORD)
     client = TestClient(app)
-    wrong = {"email": "ali@example.com", "password": "yanlis-sifre"}
+    wrong = {"email": STAFF_EMAIL, "password": "yanlis-sifre"}
     assert [client.post("/login", data=wrong).status_code for _ in range(11)] == [400] * 10 + [429]
     assert client.post("/login", data=wrong | {"password": PASSWORD}).status_code == 429
     assert client.post("/login", data={"email": "veli@example.com", "password": PASSWORD}).status_code == 200

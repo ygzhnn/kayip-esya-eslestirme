@@ -3,7 +3,7 @@
 {% block title %}Kayıp ilanları{% endblock %}
 {% block content %}
 <h1 class="mb-6 text-3xl">Kayıp ilanları</h1>
-{% if not rows %}{{ ui.empty("Henüz ilan yok", "Kullanıcılar ilan verdiğinde burada listelenir.") }}{% else %}
+{% if not rows %}{{ ui.empty("Henüz ilan yok", "Eşyasını kaybeden biri ilan verdiğinde burada listelenir.") }}{% else %}
 <ul class="divide-y divide-line rounded-2xl bg-white px-5">
   {% for r in rows %}
     {% set rejected = r.matches|selectattr("status", "equalto", "rejected")|list|length %}
@@ -13,13 +13,16 @@
       <div class="min-w-48 flex-1">
         <div class="flex flex-wrap items-center gap-2"><h2 class="text-lg">{{ r.category }}</h2>{{ ui.status(r.status) }}</div>
         {% if r.description %}<p class="mt-1 max-w-3xl leading-relaxed whitespace-pre-line">{{ r.description }}</p>{% endif %}
-        <p class="mt-1 text-sm text-soft">{{ r.user.name }}, {{ r.user.email }}</p>
+        <p class="mt-1 text-sm text-soft wrap-anywhere">{{ r.email }}</p>
         {% if r.status == "open" %}
           <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-pine">
             {% if waiting %}<a class="underline underline-offset-4" href="/staff/matches">{{ waiting }} aday karar bekliyor</a>{% else %}<span class="font-normal text-soft">Aday yok</span>{% endif %}
             <a class="underline underline-offset-4" href="/staff/search?report={{ r.id }}">Depoda ara</a>
             {% if rejected %}<form method="post" action="/staff/reports/{{ r.id }}/restore"><button class="underline underline-offset-4">Elenen {{ rejected }} adayı geri getir</button></form>{% endif %}
+            <form method="post" action="/staff/reports/{{ r.id }}/close" data-confirm="{{ r.email }} adresinin ilanı kapatılsın mı? Artık eşleşme aranmaz."><button class="underline underline-offset-4">İlanı kapat</button></form>
           </div>
+        {% elif can_delete(r) %}
+          <form method="post" action="/staff/reports/{{ r.id }}/delete" class="mt-2 text-sm font-semibold text-red-800" data-confirm="İlan ve fotoğrafı tamamen silinsin mi? Bu işlem geri alınamaz."><button class="underline underline-offset-4">Sil</button></form>
         {% endif %}
       </div>
       <p class="text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}</p>

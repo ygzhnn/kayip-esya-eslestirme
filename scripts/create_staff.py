@@ -20,5 +20,5 @@ with SessionLocal() as db:
     password = getpass.getpass("Şifre: ")
     if error := password_error(password):
         sys.exit(error)
-    create_user(db, email, name, password, role="staff")
+    create_user(db, email, name, password)
 print("Görevli hesabı açıldı.")

@@ -16,7 +16,7 @@ from lostfound.logging_setup import setup_logging
 from lostfound.matching.extractor import get_extractor, is_ready
 from lostfound.matching.service import process_pending
 from lostfound.web.deps import STATIC, LoginRequired, optional_user, redirect, render
-from lostfound.web.routers import account, images, member, staff
+from lostfound.web.routers import account, images, lost, staff
 
 setup_logging()
 log = logging.getLogger(__name__)
@@ -52,13 +52,13 @@ app.state.models = "loading"
 # lax: başka siteden gelen form isteğinde oturum çerezi gitmez
 app.add_middleware(SessionMiddleware, secret_key=get_secret_key(), same_site="lax", max_age=7 * 24 * 3600)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-for module in (account, member, staff, images):
+for module in (account, lost, staff, images):
     app.include_router(module.router)
 
 
 @app.exception_handler(LoginRequired)
 def login_required(request: Request, _: LoginRequired):
-    return redirect(request, "/login", "Devam etmek için giriş yapın.")
+    return redirect(request, "/login", "Bu sayfa görevliler içindir, giriş yapın.")
 
 
 @app.exception_handler(HTTPException)

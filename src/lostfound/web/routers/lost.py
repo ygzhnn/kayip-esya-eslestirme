@@ -1,0 +1,129 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from sqlalchemy import select
+
+from lostfound.db.models import FoundItem, LostReport
+from lostfound.images import save_image
+from lostfound.matching.service import can_delete, close_report, delete_report, process_lost_report
+from lostfound.web.deps import (
+    DbSession,
+    OptionalStaff,
+    check_category,
+    check_email,
+    check_text,
+    parse_date,
+    read_photo,
+    redirect,
+    render,
+    send_photo,
+)
+
+router = APIRouter(prefix="/lost")
+
+
+@router.get("/new")
+def lost_form(request: Request, user: OptionalStaff):
+    return render(request, "lost_new.html", user, form={})
+
+
+@router.post("/new")
+def lost_create(
+    request: Request,
+    user: OptionalStaff,
+    db: DbSession,
+    email: str = Form(""),
+    description: str = Form(""),
+    category: str = Form(""),
+    location: str = Form(""),
+    lost_from: str = Form(""),
+    lost_to: str = Form(""),
+    photo: UploadFile | None = File(None),
+):
+    form = {
+        "email": email,
+        "description": description,
+        "category": category,
+        "location": location,
+        "lost_from": lost_from,
+        "lost_to": lost_to,
+    }
+    image = None
+    try:
+        image = read_photo(photo)
+        report = LostReport(
+            description=check_text(description, "Tarif", 1000, required=False),
+            category=check_category(category),
+            location=check_text(location, "Konum", 150, required=False),
+            lost_from=parse_date(lost_from, "Kayıp tarihi"),
+            lost_to=parse_date(lost_to or lost_from, "Bitiş tarihi"),
+            email=check_email(email),
+        )
+        if image is None and not report.description:
+            raise ValueError("Fotoğraf yükleyin ya da eşyayı tarif edin.")
+        if report.lost_to < report.lost_from:
+            raise ValueError("Bitiş tarihi, başlangıçtan önce olamaz.")
+    except ValueError as e:
+        error = f"{e} Fotoğrafı da yeniden seçin." if image else str(e)
+        return render(request, "lost_new.html", user, 400, error=error, form=form)
+
+    report.image_path = save_image(image) if image else None
+    db.add(report)
+    db.commit()
+    waiting = process_lost_report(db, report) is None
+    flash = "İlanınız alındı." + (" Depodaki eşyalarla karşılaştırma birazdan yapılacak." if waiting else "")
+    return redirect(request, f"/lost/{report.token}", flash)
+
+
+def own_report(token: str, db: DbSession) -> LostReport:
+    """Hesap olmadığı için ilanın gizli adresini bilen kişi sahibi sayılır."""
+    report = db.scalar(select(LostReport).where(LostReport.token == token))
+    if report is None:
+        raise HTTPException(404, "İlan bulunamadı.")
+    return report
+
+
+OwnReport = Annotated[LostReport, Depends(own_report)]
+
+
+def _confirmed_item(report: LostReport) -> FoundItem | None:
+    """Görevlinin onayladığı eşya; onaydan önce hiçbir eşya gösterilmez."""
+    return next((m.found_item for m in report.matches if m.status == "confirmed"), None)
+
+
+@router.get("/{token}")
+def lost_report(request: Request, report: OwnReport, user: OptionalStaff):
+    return render(
+        request,
+        "lost_report.html",
+        user,
+        report=report,
+        item=_confirmed_item(report),
+        waiting=any(m.status == "suggested" for m in report.matches),
+        can_delete=can_delete(report),
+    )
+
+
+@router.get("/{token}/photo")
+def own_photo(report: OwnReport, small: bool = False):
+    return send_photo(report.image_path, small)
+
+
+@router.get("/{token}/item")
+def item_photo(report: OwnReport, small: bool = False):
+    item = _confirmed_item(report)
+    return send_photo(item.image_path if item else None, small)
+
+
+@router.post("/{token}/close")
+def lost_close(request: Request, report: OwnReport, db: DbSession):
+    closed = close_report(db, report)
+    return redirect(request, f"/lost/{report.token}", "İlan kapatıldı." if closed else "Bu ilan artık açık değil.")
+
+
+@router.post("/{token}/delete")
+def lost_delete(request: Request, report: OwnReport, db: DbSession):
+    if not can_delete(report):
+        raise HTTPException(409, "Yalnızca teslim edilmemiş, kapalı ilanlar silinebilir.")
+    delete_report(db, report)
+    return redirect(request, "/lost/new", "İlan silindi.")

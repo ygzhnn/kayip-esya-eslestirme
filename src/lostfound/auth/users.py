@@ -9,8 +9,8 @@ def find_user(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email.strip().lower()))
 
 
-def create_user(db: Session, email: str, name: str, password: str, role: str = "user") -> User:
-    user = User(email=email.strip().lower(), name=name.strip(), password_hash=hash_password(password), role=role)
+def create_user(db: Session, email: str, name: str, password: str) -> User:
+    user = User(email=email.strip().lower(), name=name.strip(), password_hash=hash_password(password))
     db.add(user)
     db.commit()
     return user

@@ -14,19 +14,22 @@ adaylardan birini eşleştirince ilan sahibine **e-posta** gider.
 | Teslim | Proje **Cuma 25 Aralık 2026**'da tamamen biter: çalışan demo ve README dahil |
 | Arayüz | Görsel olarak düzgün, sade bir web arayüzü. FastAPI + Jinja2 şablonları + Tailwind (önceden derlenmiş CSS, yazı tipleri de repoda); ayrı bir frontend projesi yok |
 | Bildirim | Görevli eşleştirince ilan sahibine otomatik e-posta (SMTP). Geliştirmede Mailpit, gerçekte Gmail SMTP |
-| Roller | **Kullanıcı** ve **görevli** ayrı; e-posta + şifre ile giriş, oturum çerezi |
-| Güvenlik | Kullanıcı onaydan önce adayları, bulunan eşya fotoğraflarını ve aramayı göremez; sahte sahiplenmeyi önler |
+| Roller | **Görevli** e-posta + şifre ile giriş yapar (oturum çerezi). **İlan veren** hesap açmaz, yalnızca e-posta adresini yazar |
+| Güvenlik | İlan veren onaydan önce adayları, bulunan eşya fotoğraflarını ve aramayı göremez; sahte sahiplenmeyi önler |
+| İlana erişim | Her ilanın tahmin edilemeyen bir adresi vardır (`/lost/{token}`); ilanı bu adresi bilen görür, kapatır, siler |
+| Teslim | İlanda ad olmadığı için kimlik yerine onay e-postasındaki **teslim kodu** sorulur |
 
 ### Roller ne yapar?
 
-| Kullanıcı | Görevli |
+| İlan veren | Görevli |
 |---|---|
-| Kayıt olur, giriş yapar | Giriş yapar (hesabı `create_staff.py` ile açılır) |
+| Giriş yapmaz, e-posta adresini yazar | Giriş yapar (hesabı `create_staff.py` ile açılır) |
 | Kayıp ilanı verir (fotoğraf ve/veya tarif, konum, tarih aralığı) | Bulunan eşya kaydeder (fotoğraf, kategori, konum, tarih) |
 | İlanının durumunu görür ("görevli kontrolü bekleniyor") | Arama yapar, tüm ilanları ve ilan başına ilk 3 adayı görür |
-| Onaylanan eşyasını görür | Eşleşmeyi onaylar / reddeder, eşyayı "teslim edildi" yapar |
-| E-posta bildirimi alır | Yanlış onayı geri alır, elenen adayı geri getirir, gitmeyen e-postayı yeniden gönderir |
+| Onaylanan eşyasını görür | Eşleşmeyi onaylar / reddeder, teslim kodunu sorup eşyayı "teslim edildi" yapar |
+| E-posta bildirimi ve teslim kodu alır | Yanlış onayı geri alır, elenen adayı geri getirir, gitmeyen e-postayı yeniden gönderir |
 | İlanını kapatır, kapalı ilanını siler | Aday çıkmayan ilanı, aramada bulduğu eşyayla kendisi eşleştirir |
+| | İlanının adresini kaybeden kişi için ilanı kapatır, siler |
 
 ## 3. Modüller ve Teknolojiler
 
@@ -37,12 +40,12 @@ adaylardan birini eşleştirince ilan sahibine **e-posta** gider.
 | 3. Metin–görüntü embedding | Tarif ↔ fotoğraf aynı uzayda; Türkçe tarif için çok dilli model | OpenCLIP (`xlm-roberta-base-ViT-B-32`) |
 | 4. Görsel benzerlik | Fotoğraf ↔ fotoğraf ince ayrıntı benzerliği | DINOv2 (`facebook/dinov2-base`) |
 | 5. OCR | Eşya üzerindeki marka / yazı tespiti ve temizleme | EasyOCR (`tr`, `en`), regex, rapidfuzz |
-| 6. Veritabanı | Kullanıcılar, kayıtlar, embedding'ler (BLOB), OCR, eşleşmeler, bildirimler | SQLite, SQLAlchemy |
+| 6. Veritabanı | Görevli hesapları, kayıtlar, embedding'ler (BLOB), OCR, eşleşmeler, bildirimler | SQLite, SQLAlchemy |
 | 7. Arama + skor | Vektör benzerliği + OCR eşleşmesi + tarih ve kategori kuralı → tek skor | NumPy (kosinüs) |
 | 8. Otomatik eşleştirme | Yeni bulunan eşya → açık ilanlar; eşiği geçen eşleşme kaydedilir | FastAPI BackgroundTasks |
 | 9. Bildirim | Eşleşme olunca ilan sahibine e-posta | `smtplib`, Mailpit (geliştirme) |
-| 10. Kimlik doğrulama | Kullanıcı / görevli rolleri, oturum | Starlette SessionMiddleware, bcrypt |
-| 11. Arayüz | Giriş, ilan, arama, görevli paneli | Jinja2, Tailwind CSS |
+| 10. Kimlik doğrulama | Görevli girişi ve oturumu; ilan veren için gizli ilan adresi | Starlette SessionMiddleware, bcrypt, `secrets` |
+| 11. Arayüz | İlan formu, ilanın sayfası, görevli girişi ve paneli | Jinja2, Tailwind CSS |
 | 12. Dağıtım | Uygulama + e-posta sunucusu tek komutla | Docker, Docker Compose, `.env` |
 | 13. Logging | İşlem süreleri, model yükleme, hatalar | Python `logging` |
 
@@ -50,8 +53,8 @@ adaylardan birini eşleştirince ilan sahibine **e-posta** gider.
 
 ```mermaid
 flowchart LR
-    U[Kullanıcı / Görevli<br/>tarayıcı] -->|HTML| APP[FastAPI + Jinja2]
-    APP --> AUTH[Giriş / rol kontrolü]
+    U[İlan veren / Görevli<br/>tarayıcı] -->|HTML| APP[FastAPI + Jinja2]
+    APP --> AUTH[Görevli girişi / gizli ilan adresi]
     APP --> PRE[Ön işleme]
     PRE --> CLIP[OpenCLIP]
     PRE --> DINO[DINOv2]
@@ -96,10 +99,10 @@ skor = w_dino·sim_dino + w_clip_img·sim_clip_img + w_clip_txt·sim_clip_txt + 
 
 1. Görevli bulunan eşyayı kaydeder → embedding + OCR üretilir.
 2. Arka planda tüm **açık** ilanlarla skor hesaplanır.
-3. Eşiği geçen her ilan için `matches` kaydı (`suggested`) açılır. Kullanıcı yalnızca
-   "görevli kontrolü bekleniyor" yazısını görür.
-4. Görevli ilk 3 adaydan birini eşleştirince kullanıcıya "Eşyanızı teslim alabilirsiniz" e-postası gider. Doğru eşya
-   aday olmadıysa görevli ilandaki "Depoda ara" ile bulup aynı düğmeyle eşleştirir.
+3. Eşiği geçen her ilan için `matches` kaydı (`suggested`) açılır. İlan sahibi kendi sayfasında yalnızca
+   "görevli kontrolü bekleniyor" yazısını görür. Adres doğrulanmadığı için ilan verilince e-posta gönderilmez.
+4. Görevli ilk 3 adaydan birini eşleştirince ilan sahibine teslim kodunun ve ilan bağlantısının olduğu "Eşyanızı teslim
+   alabilirsiniz" e-postası gider. Doğru eşya aday olmadıysa görevli ilandaki "Depoda ara" ile bulup aynı düğmeyle eşleştirir.
 5. Aynı onay için ikinci kez e-posta gitmez (`notifications` tablosu); geri alınıp yeniden eşleştirilirse gider.
    Gönderilemezse görevli "Yeniden gönder"i görür.
 6. Görevli onayı geri alırsa kişiye düzeltme e-postası gider, ilan yeniden açılır ve bu arada gelen kayıtlarla da karşılaştırılır.
@@ -110,13 +113,13 @@ Ters yön de çalışır: yeni ilan verildiğinde mevcut bulunan eşyalarla heme
 
 | Tablo | Alanlar |
 |---|---|
-| `users` | id, email (unique), name, password_hash, role (`user` / `staff`), created_at |
+| `users` | Yalnızca görevliler: id, email (unique), name, password_hash, created_at |
 | `found_items` | id, created_by → users, title, category, description, location, found_at, image_path, status (`stored` / `returned`), created_at |
-| `lost_reports` | id, user_id → users, description, category, location, lost_from, lost_to, image_path (boş olabilir), status (`open` / `matched` / `closed`), created_at |
+| `lost_reports` | id, email, token (unique, ilanın gizli adresi; ilk 6 hanesi teslim kodu), description, category, location, lost_from, lost_to, image_path (boş olabilir), status (`open` / `matched` / `closed`), created_at |
 | `embeddings` | id, owner_type (`found` / `lost`), owner_id, kind (`clip_img` / `clip_txt` / `dino`), dim, vector (BLOB) |
 | `ocr_texts` | id, owner_type, owner_id, raw_text, clean_text, confidence |
 | `matches` | id, lost_report_id, found_item_id, score, breakdown (JSON), status (`suggested` / `confirmed` / `rejected` görevli eledi / `dropped` başka onay yüzünden düştü), created_at |
-| `notifications` | id, user_id, match_id, kind (`match_confirmed` / `match_cancelled`), sent_at, error |
+| `notifications` | id, match_id, kind (`match_confirmed` / `match_cancelled`), sent_at, error |
 
 ## 6. Klasör yapısı
 
@@ -127,7 +130,7 @@ kayip-esya-eslestirme/
 │   ├── logging_setup.py
 │   ├── images.py            # fotoğraf doğrulama, kaydetme, küçük kopya
 │   ├── db/                  # SQLAlchemy modelleri, oturum
-│   ├── auth/                # şifre hash, kullanıcılar, hatalı giriş sınırı
+│   ├── auth/                # şifre hash, görevli hesapları, hatalı giriş sınırı
 │   ├── embeddings/          # clip_encoder.py, dino_encoder.py
 │   ├── ocr/                 # reader.py, postprocess.py
 │   ├── matching/            # extractor.py, scorer.py, search.py, store.py, service.py
@@ -153,7 +156,7 @@ kayip-esya-eslestirme/
 | **Pzt 21** | Kurulum | Repo iskeleti, venv, `requirements.txt`, `.gitignore`, `.env.example`, README taslağı; Docker Desktop + WSL2 kurulu; boş FastAPI uygulaması container'da açılıyor. Akşam: 15–20 eşyanın fotoğrafları (her eşya için 2 farklı ortam) |
 | **Sal 22** | Model katmanı | `clip_encoder`, `dino_encoder`, `ocr/reader` çalışıyor; `scripts/evaluate.py` test setinde Recall@1/5 basıyor; çok dilli CLIP ile Türkçe tarif denendi |
 | **Çar 23** | Veri + eşleştirme + e-posta | SQLite şeması, kayıt anında embedding/OCR, `scorer` + arama; ağırlık ve eşik `evaluate.py` ile ayarlandı; otomatik eşleştirme, Mailpit'e düşen e-posta |
-| **Per 24** | Arayüz + roller + Docker | Giriş / kayıt, kullanıcı paneli (ilan ver, ilanlarım), görevli paneli (eşya ekle, ara, eşleşme onayla, teslim et), Tailwind ile düzgün görünüm. Akşam: `Dockerfile` + `docker-compose.yml` (app + Mailpit) ilk kez ayağa kalkıyor |
+| **Per 24** | Arayüz + roller + Docker | Görevli girişi, girişsiz ilan formu ve ilanın sayfası, görevli paneli (eşya ekle, ara, eşleşme onayla, teslim et), Tailwind ile düzgün görünüm. Akşam: `Dockerfile` + `docker-compose.yml` (app + Mailpit) ilk kez ayağa kalkıyor |
 | **Cum 25** | Teslim | Sabah: kod incelemesi + hata düzeltme, temel testler, demo seed verisi. Öğlen: `docker compose up` ile sıfırdan uçtan uca demo. Öğleden sonra: README (kurulum, ekran görüntüleri, Recall@k sonuçları); son PR `main`'e birleşir |
 
 Cuma akşamı proje **bitmiş** olur; sonraya iş bırakılmaz. Her gün kendi branch'inde (`feat/kurulum`,
@@ -177,10 +180,12 @@ Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kay
 
 | Rol | Sayfa / uç | İş |
 |---|---|---|
-| Herkes | `GET /`, `GET/POST /login`, `/register`, `POST /logout` | Tanıtım, giriş, kayıt, çıkış |
-| Kullanıcı | `GET/POST /lost/new` | Kayıp ilanı ver |
-| Kullanıcı | `GET /me/reports` | Kendi ilanları ve durumları |
-| Kullanıcı | `POST /lost/{id}/close`, `/delete` | İlanı kapat, kapalı ilanı sil |
+| Herkes | `GET /` | Tanıtım |
+| Herkes | `GET/POST /lost/new` | Kayıp ilanı ver |
+| İlan sahibi | `GET /lost/{token}` | İlanın durumu, onaylanınca bulunan eşya ve teslim kodu |
+| İlan sahibi | `GET /lost/{token}/photo`, `/item` | İlan fotoğrafı; onaylanınca eşyanın fotoğrafı |
+| İlan sahibi | `POST /lost/{token}/close`, `/delete` | İlanı kapat, kapalı ilanı sil |
+| Görevli | `GET/POST /login`, `POST /logout` | Giriş, çıkış |
 | Görevli | `GET /staff/matches` | Teslim bekleyenler ve ilan başına ilk 3 aday |
 | Görevli | `POST /staff/matches/{id}/confirm`, `/reject` | "Bununla eşleştir", "Bu eşya değil" |
 | Görevli | `POST /staff/matches` | Aramada bulunan eşyayı ilanla eşleştir |
@@ -188,8 +193,9 @@ Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kay
 | Görevli | `GET /staff/found`, `GET/POST /staff/found/new` | Eşya listesi; yeni kayıt → otomatik eşleştirme |
 | Görevli | `POST /staff/found/{id}/returned` | Teslim edildi |
 | Görevli | `GET /staff/reports`, `POST /staff/reports/{id}/restore` | Tüm ilanlar, elenen adayları geri getir |
+| Görevli | `POST /staff/reports/{id}/close`, `/delete` | İlanı sahibinin yerine kapat, sil |
 | Görevli | `GET/POST /staff/search` | Fotoğraf ve/veya tarifle arama; `?report={id}` ile ilanın kendisiyle |
-| İzni olan | `GET /images/found/{id}`, `/images/lost/{id}` | Fotoğraflar; `small=1` küçük kopya |
+| Görevli | `GET /images/found/{id}`, `/images/lost/{id}` | Fotoğraflar; `small=1` küçük kopya |
 | Sistem | `GET /health` | Servis + model durumu |
 
 ## 9. Teknik notlar

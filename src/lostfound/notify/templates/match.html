@@ -3,12 +3,13 @@
     <img src="cid:esya" alt="{{ item.title }}" style="display:block;width:100%">
     <div style="padding:28px">
       <h1 style="font-size:22px;margin:0 0 14px">{{ subject }}</h1>
-      <p style="font-size:15px;line-height:1.6;margin:0 0 18px">Merhaba {{ name }},<br><br>{{ message }}</p>
+      <p style="font-size:15px;line-height:1.6;margin:0 0 18px">Merhaba,<br><br>{{ message }}</p>
+      {% if code %}<p style="background:#f3f5f2;border-radius:9px;padding:14px 18px;font-size:15px;margin:0 0 20px">Teslim kodu<br><strong style="font-size:26px;letter-spacing:3px">{{ code }}</strong></p>{% endif %}
       <p style="font-size:15px;line-height:1.6;margin:0 0 24px">
         <strong>{{ item.title }}</strong><br>
         {{ item.location }}, {{ item.found_at.strftime("%d.%m.%Y") }}
       </p>
-      <a href="{{ url }}" style="display:inline-block;background:#17473d;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:9px;font-size:15px">İlanlarıma git</a>
+      <a href="{{ url }}" style="display:inline-block;background:#17473d;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:9px;font-size:15px">İlanı aç</a>
     </div>
   </div>
 </div>

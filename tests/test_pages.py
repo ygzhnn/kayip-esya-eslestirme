@@ -18,8 +18,7 @@ from tests.conftest import add_item, add_report
 WEB = Path(deps.__file__).parent
 
 
-def test_error_pages_are_turkish_html(login, monkeypatch):
-    staff = login("gorevli@example.com", "staff")
+def test_error_pages_are_turkish_html(staff, monkeypatch):
     for response, status, text in (
         (staff.get("/yok"), 404, "Sayfa bulunamadı."),
         (staff.get("/images/found/abc"), 404, "Sayfa bulunamadı."),
@@ -47,18 +46,16 @@ def _fail_once(original):
     return get_template
 
 
-def test_old_cookie_does_not_open_another_account(login, db):
-    ali = login("ali@example.com")
-    assert ali.get("/me/reports").status_code == 200
+def test_old_cookie_does_not_open_another_account(staff, db):
+    assert staff.get("/staff/matches", follow_redirects=False).status_code == 200
     # veritabanı sıfırlanınca 1 numara başkasının olur
     db.scalars(select(User)).one().email = "baskasi@example.com"
     db.commit()
-    assert ali.get("/me/reports", follow_redirects=False).headers["location"] == "/login"
+    assert staff.get("/staff/matches", follow_redirects=False).headers["location"] == "/login"
 
 
-def test_lists_are_paged(login, db, monkeypatch):
+def test_lists_are_paged(staff, monkeypatch):
     monkeypatch.setattr(deps, "PAGE_SIZE", 2)
-    staff = login("gorevli@example.com", "staff")
     for n in range(3):
         add_item(staff, title=f"Eşya {n}")
     first, last = staff.get("/staff/found").text, staff.get("/staff/found?page=99").text
@@ -66,51 +63,46 @@ def test_lists_are_paged(login, db, monkeypatch):
     assert "Eşya 0" in last and "Eşya 2" not in last and "2 / 2" in last
 
 
-def test_waiting_reports_are_paged(login, outbox, monkeypatch):
+def test_waiting_reports_are_paged(staff, outbox, monkeypatch):
     monkeypatch.setattr(staff_routes, "GROUPS_PER_PAGE", 1)
-    staff = login("gorevli@example.com", "staff")
     add_item(staff)
-    add_report(login("ali@example.com")), add_report(login("veli@example.com"))
-    pages = [staff.get(f"/staff/matches?page={n}").text for n in (1, 2)]
-    assert sorted(name for name in ("ali", "veli") for p in pages if f"{name} arıyor" in p) == ["ali", "veli"]
-    assert all(p.count(" arıyor") == 1 for p in pages)
+    add_report("ali@example.com"), add_report("veli@example.com")
+    owners = [re.findall(r">(\w+)@example.com</p>", staff.get(f"/staff/matches?page={n}").text) for n in (1, 2)]
+    assert sorted(owners) == [["ali"], ["veli"]]
 
 
-def test_query_count_does_not_grow_with_rows(login, outbox):
-    ali, staff = login("ali@example.com"), login("gorevli@example.com", "staff")
+def test_query_count_does_not_grow_with_rows(staff, visitor, outbox):
+    url = add_report().url.path
+    add_item(staff)
     counts = []
 
     def measure():
         seen = []
         listener = lambda *args: seen.append(args[2])  # noqa: E731
         event.listen(engine, "before_cursor_execute", listener)
-        for client, page in ((staff, "/staff/matches"), (staff, "/staff/reports"), (ali, "/me/reports")):
+        for client, page in ((staff, "/staff/matches"), (staff, "/staff/reports"), (visitor, url)):
             assert client.get(page).status_code == 200
         event.remove(engine, "before_cursor_execute", listener)
         counts.append(len(seen))
 
-    add_report(ali), add_item(staff)
     measure()
-    add_report(ali), add_report(ali), add_item(staff), add_item(staff)
+    add_report(), add_report(), add_item(staff), add_item(staff)
     measure()
     assert counts[0] == counts[1]
 
 
-def test_small_photo_copy(login, db):
-    ali, veli = login("ali@example.com"), login("veli@example.com")
-    add_report(ali)
+def test_small_photo_copy(visitor, db):
+    url = add_report().url.path
     report = db.scalars(select(LostReport)).one()
     report.image_path = save_image(Image.new("RGB", (1600, 900)))
     db.commit()
-    url = f"/images/lost/{report.id}"
-    assert Image.open(io.BytesIO(ali.get(url).content)).width == 1600
-    assert Image.open(io.BytesIO(ali.get(f"{url}?small=1").content)).width == SMALL_SIDE
-    assert veli.get(f"{url}?small=1").status_code == 404
-    assert f"{url}?v={report.image_path[:8]}&amp;small=1" in ali.get("/me/reports").text
+    assert Image.open(io.BytesIO(visitor.get(f"{url}/photo").content)).width == 1600
+    assert Image.open(io.BytesIO(visitor.get(f"{url}/photo?small=1").content)).width == SMALL_SIDE
+    assert f"{url}/photo?v={report.image_path[:8]}&small=1" in visitor.get(url).text
 
     small = get_settings().image_path / "small" / report.image_path
     assert small.exists()
-    ali.post(f"/lost/{report.id}/close"), ali.post(f"/lost/{report.id}/delete")
+    visitor.post(f"{url}/close"), visitor.post(f"{url}/delete")
     assert not small.exists()
 
 
@@ -125,16 +117,16 @@ def test_photo_is_turned_shrunk_and_flattened():
     assert open_upload(buffer.getvalue()).getpixel((5, 5)) == (255, 255, 255)
 
 
-def test_multiline_text_up_to_the_limit(login, db):
+def test_multiline_text_up_to_the_limit(db):
     text = "\r\n".join(["a" * 9] * 100)  # tarayıcıda 999, gönderilince 1098 karakter
-    assert "yayında" in add_report(login("ali@example.com"), description=text).text
+    assert "İlanınız alındı" in add_report(description=text).text
     assert len(db.scalars(select(LostReport)).one().description) == 999
 
 
-def test_photo_must_be_chosen_again_after_an_error(login, db):
-    staff = login("gorevli@example.com", "staff")
+def test_photo_must_be_chosen_again_after_an_error(staff, db):
     assert "Fotoğrafı da yeniden seçin" in add_item(staff, title="").text
-    assert db.scalars(select(FoundItem)).all() == []
+    assert "Fotoğrafı da yeniden seçin" in add_report(email="ali").text
+    assert db.scalars(select(FoundItem)).all() == db.scalars(select(LostReport)).all() == []
 
 
 def test_stylesheet_is_up_to_date():

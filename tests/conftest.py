@@ -34,10 +34,10 @@ from lostfound.matching import service, store
 from lostfound.matching.scorer import Features
 from lostfound.notify import service as notify_service
 from lostfound.web.main import app
-from lostfound.web.routers import staff
+from lostfound.web.routers import staff as staff_routes
 
 COLORS = {"kırmızı": (255, 0, 0), "yeşil": (0, 255, 0), "mavi": (0, 0, 255), "turkuaz": (0, 255, 255)}
-PASSWORD = "test-sifre"
+PASSWORD, STAFF_EMAIL = "test-sifre", "gorevli@example.com"
 TODAY = date.today().isoformat()
 atexit.register(lambda: (engine.dispose(), shutil.rmtree(_tmp, ignore_errors=True)))
 _gensalt = passwords.bcrypt.gensalt
@@ -63,9 +63,10 @@ def photo(color: str) -> dict:
     return {"photo": ("esya.png", buffer.getvalue(), "image/png")}
 
 
-def add_report(client, color="yeşil", **extra):
-    data = {"description": f"{color} matara", "category": "Matara / termos", "lost_from": TODAY} | extra
-    return client.post("/lost/new", data=data, files=photo(color))
+def add_report(email="ali@example.com", color="yeşil", **extra):
+    """Giriş yapmadan ilan verir; dönen cevap ilanın gizli sayfasıdır."""
+    data = {"email": email, "description": f"{color} matara", "category": "Matara / termos", "lost_from": TODAY}
+    return TestClient(app).post("/lost/new", data=data | extra, files=photo(color))
 
 
 def add_item(client, color="yeşil", **extra):
@@ -86,7 +87,7 @@ def clean_db(monkeypatch):
     monkeypatch.setattr(passwords.bcrypt, "gensalt", lambda: _gensalt(4))
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    for module in (service, staff):
+    for module in (service, staff_routes):
         monkeypatch.setattr(module, "get_extractor", FakeExtractor)
 
 
@@ -104,11 +105,14 @@ def outbox(monkeypatch):
 
 
 @pytest.fixture
-def login(db):
-    def _login(email: str, role: str = "user") -> TestClient:
-        create_user(db, email, email.split("@")[0], PASSWORD, role)
-        client = TestClient(app)
-        assert client.post("/login", data={"email": email, "password": PASSWORD}).status_code == 200
-        return client
+def visitor():
+    return TestClient(app)
 
-    return _login
+
+@pytest.fixture
+def staff(db):
+    create_user(db, STAFF_EMAIL, "Selin", PASSWORD)
+    client = TestClient(app)
+    r = client.post("/login", data={"email": STAFF_EMAIL, "password": PASSWORD})
+    assert r.status_code == 200 and r.url.path == "/staff/matches"
+    return client

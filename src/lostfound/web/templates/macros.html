@@ -15,7 +15,7 @@
 {% endmacro %}
 
 {% macro report_info(r) %}
-  <p class="font-semibold">{{ r.user.name }} arıyor</p>
+  <p class="font-semibold wrap-anywhere">{{ r.email }}</p>
   {% if r.description %}<p class="mt-1 leading-relaxed whitespace-pre-line">{{ r.description }}</p>{% endif %}
   <p class="mt-1 text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}{% if r.lost_to != r.lost_from %} ile {{ r.lost_to|tarih }} arası{% endif %}</p>
 {% endmacro %}

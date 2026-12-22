@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui with context %}
+{% block title %}Kayıp ilanınız{% endblock %}
+{% block content %}
+{% set r = report %}
+{% set url = "/lost/" ~ r.token %}
+<div class="mx-auto max-w-3xl">
+  <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <h1 class="text-3xl">Kayıp ilanınız</h1>
+    <a class="btn btn-plain" href="/lost/new">Yeni ilan ver</a>
+  </div>
+  <article class="panel">
+    <div class="flex flex-wrap items-start gap-5">
+      {% if r.image_path %}<img class="size-28 rounded-xl object-cover" src="{{ url }}/photo?v={{ r.image_path[:8] }}&small=1" alt="İlan fotoğrafı">{% endif %}
+      <div class="min-w-56 flex-1">
+        <div class="flex flex-wrap items-center gap-2"><h2 class="text-xl">{{ r.category }}</h2>{{ ui.status(r.status) }}</div>
+        {% if r.description %}<p class="mt-1.5 leading-relaxed whitespace-pre-line">{{ r.description }}</p>{% endif %}
+        <p class="mt-1.5 text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}{% if r.lost_to != r.lost_from %} ile {{ r.lost_to|tarih }} arası{% endif %}</p>
+      </div>
+    </div>
+    {% if r.status == "matched" %}
+      <div class="mt-6 rounded-lg bg-emerald-50 px-4 py-3 text-emerald-900">
+        <p><strong>Görevli eşyanızı buldu.</strong> Kayıp eşya bürosunda bu teslim kodunu söyleyin:</p>
+        <p class="mt-1 font-display text-2xl font-bold tracking-wider">{{ r.pickup_code }}</p>
+      </div>
+    {% elif r.status == "open" and waiting %}
+      <p class="mt-6 rounded-lg bg-amber-100 px-4 py-3 text-amber-950 wrap-anywhere"><strong>Benzeyen eşyalar bulundu, görevli kontrolü bekleniyor.</strong> Eşya sizinse {{ r.email }} adresine e-posta göndereceğiz.</p>
+    {% elif r.status == "open" %}
+      <p class="mt-6 rounded-lg bg-mist px-4 py-3 wrap-anywhere">Henüz benzeyen bir eşya gelmedi. Görevli eşyanızı bulunca {{ r.email }} adresine e-posta göndereceğiz.</p>
+    {% elif item %}
+      <p class="mt-6 rounded-lg bg-mist px-4 py-3">Eşyanız teslim edildi.</p>
+    {% endif %}
+    {% if item %}
+      <div class="mt-6 flex flex-wrap items-center gap-5">
+        <img class="size-40 rounded-xl object-cover" src="{{ url }}/item?v={{ item.image_path[:8] }}&small=1" alt="{{ item.title }}">
+        <div class="min-w-48 flex-1">
+          <h3 class="text-lg">{{ item.title }}</h3>
+          <p class="mt-1 text-sm text-soft">{{ item.location }}, {{ item.found_at|tarih }}</p>
+        </div>
+      </div>
+    {% endif %}
+  </article>
+  <div class="mt-5 flex flex-wrap items-center justify-between gap-4">
+    <p class="min-w-56 flex-1 text-sm text-soft">Bu sayfayı yalnızca bağlantısını bilen açabilir.{% if r.status == "open" %} İlana sonra bakmak ya da onu kapatmak için adresini saklayın.{% endif %}</p>
+    {% if r.status == "open" %}
+      <form method="post" action="{{ url }}/close" data-confirm="İlan kapatılsın mı? Artık eşleşme aranmaz."><button class="btn btn-plain">İlanı kapat</button></form>
+    {% elif can_delete %}
+      <form method="post" action="{{ url }}/delete" data-confirm="İlan ve fotoğrafı tamamen silinsin mi? Bu işlem geri alınamaz."><button class="btn border border-line bg-white text-red-800 hover:border-red-800">Sil</button></form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

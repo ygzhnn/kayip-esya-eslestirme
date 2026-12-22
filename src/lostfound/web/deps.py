@@ -1,18 +1,20 @@
 import math
+import re
 from datetime import date
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from PIL import Image
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from lostfound.config import get_settings
 from lostfound.db.models import CATEGORIES, FoundItem, LostReport, User
 from lostfound.db.session import get_db
-from lostfound.images import MAX_BYTES, open_upload
+from lostfound.images import MAX_BYTES, open_upload, small_copy
 
 SIGNALS = {"dino": "Görünüm", "clip_img": "Genel benzerlik", "clip_txt": "Tarif", "ocr": "Üzerindeki yazı"}
 STATUS = {
@@ -25,6 +27,7 @@ STATUS = {
 
 STATIC = Path(__file__).parent / "static"
 PAGE_SIZE = 24
+EMAIL = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+")
 
 
 def static_url(name: str) -> str:
@@ -74,19 +77,9 @@ def current_user(user: Annotated[User | None, Depends(optional_user)]) -> User:
     return user
 
 
-def require_role(role: str):
-    def check(user: Annotated[User, Depends(current_user)]) -> User:
-        if user.role != role:
-            raise HTTPException(403, "Bu sayfayı görme yetkiniz yok.")
-        return user
-
-    return check
-
-
-OptionalUser = Annotated[User | None, Depends(optional_user)]
-CurrentUser = Annotated[User, Depends(current_user)]
-Member = Annotated[User, Depends(require_role("user"))]
-Staff = Annotated[User, Depends(require_role("staff"))]
+# hesaplar yalnızca görevlilerin, giriş yapan herkes görevlidir
+OptionalStaff = Annotated[User | None, Depends(optional_user)]
+Staff = Annotated[User, Depends(current_user)]
 
 
 def render(request: Request, name: str, user: User | None, status_code: int = 200, **context):
@@ -98,10 +91,6 @@ def redirect(request: Request, url: str, flash: str | None = None) -> RedirectRe
     if flash:
         request.session["flash"] = flash
     return RedirectResponse(url, status_code=303)
-
-
-def home_url(user: User) -> str:
-    return "/staff/matches" if user.role == "staff" else "/me/reports"
 
 
 def fit_page(page: int, total: int, size: int) -> tuple[int, int]:
@@ -116,6 +105,14 @@ def paginate(db: Session, query: Select, page: int) -> dict:
     page, pages = fit_page(page, total, PAGE_SIZE)
     rows = db.scalars(query.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE))
     return {"rows": list(rows), "page": page, "pages": pages}
+
+
+def send_photo(name: str | None, small: bool) -> FileResponse:
+    path = get_settings().image_path / name if name else None
+    if path is None or not path.is_file():
+        raise HTTPException(404, "Fotoğraf bulunamadı.")
+    # adres fotoğrafa özel (?v=), aynı adresin içeriği değişmez
+    return FileResponse(small_copy(name) if small else path, headers={"Cache-Control": "private, max-age=604800"})
 
 
 def read_photo(photo: UploadFile | None) -> Image.Image | None:
@@ -133,6 +130,13 @@ def parse_date(value: str, label: str) -> date:
     if result > date.today():
         raise ValueError(f"{label} ileri bir tarih olamaz.")
     return result
+
+
+def check_email(value: str) -> str:
+    value = value.strip()
+    if len(value) > 254 or not EMAIL.fullmatch(value):
+        raise ValueError("Geçerli bir e-posta adresi yazın.")
+    return value
 
 
 def check_category(value: str) -> str:
