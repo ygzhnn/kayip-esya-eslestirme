@@ -1,27 +1,32 @@
 # Kayıp Eşya Eşleştirme
 
 Yapay zekâ destekli kayıp eşya eşleştirme sistemi. Bulunan eşyaların fotoğrafları kayıt altına alınır; eşyasını
-kaybeden kişi hesap açmadan, fotoğraf ya da yazılı tarifle ilan verir ve e-posta adresini bırakır. Sistem ikisini görsel
-ve anlamsal benzerliğe göre otomatik karşılaştırır ve en iyi 3 adayı görevliye gösterir. Aday çıkmazsa görevli depoda
-kendisi arayıp eşyayı ilanla eşleştirebilir. Görevli eşleştirince ilan sahibine e-posta gider.
+kaybeden kişi hesap açmadan ilan verir ve e-posta adresini bırakır. Fotoğrafı yoksa ayrıntılı bir tarif yeter. Sistem
+ilanı eşyalarla görsel ve anlamsal benzerliğe göre otomatik karşılaştırır ve en iyi 3 adayı görevliye gösterir. Aday
+çıkmazsa görevli depoda kendisi arayıp eşyayı ilanla eşleştirebilir. Görevli eşleştirince ilan sahibine e-posta gider.
 İlan sahibi adayları göremez; böylece başkasının eşyasını görüp sahiplenemez.
 
 ![Görevlinin Eşleşmeler sayfası: solda kayıp cüzdan ilanı, yanında benzerlik puanlarıyla üç aday](docs/images/matches.jpg)
 
 Teknolojiler: OpenCLIP, DINOv2, EasyOCR, SQLite, FastAPI, Docker.
-Tasarım ve yol haritası: [docs/PLAN.md](docs/PLAN.md)
+
+- Tasarım ve yol haritası: [docs/PLAN.md](docs/PLAN.md)
+- Adım adım, resimli elle test rehberi: [docs/TEST.md](docs/TEST.md)
 
 ## Ekranlar
 
 ### İlan veren
 
-Eşyasını kaybeden kişi giriş yapmadan ilan verir, haber almak için e-posta adresini yazar. Her ilanın tahmin edilemeyen
-bir bağlantısı vardır; durumuna oradan bakılır, ilan oradan kapatılır ya da silinir. Görevli eşyayı eşleştirince e-posta
-gelir, bulunan eşya ancak o zaman görünür. E-postadaki teslim kodu, eşya alınırken görevliye söylenir.
+Eşyasını kaybeden kişi giriş yapmadan ilan verir, haber almak için e-posta adresini yazar. Fotoğraf eklemezse form en az
+5 kelimelik bir tarif ister ve neleri yazması gerektiğini söyler: rengi, markası, üzerindeki yazı, çizikler.
+
+Her ilanın tahmin edilemeyen bir bağlantısı vardır; durumuna oradan bakılır, ilan oradan kapatılır ya da silinir. Aday
+çıktığı ilan sahibine söylenmez, sayfada eşleşme olursa e-posta geleceği yazar. Görevli eşyayı eşleştirince e-posta gider,
+bulunan eşya ancak o zaman görünür. E-postadaki teslim kodu, eşya alınırken görevliye söylenir.
 
 <p>
   <img src="docs/images/phone-report.jpg" width="32%" alt="Telefonda ilan formu: tarif, kategori, tarih ve e-posta adresi">
-  <img src="docs/images/phone-status.jpg" width="32%" alt="İlanın sayfası: benzeyen eşyalar bulundu, görevli kontrolü bekleniyor">
+  <img src="docs/images/phone-status.jpg" width="32%" alt="İlanın sayfası: eşleşme olursa e-posta ile bilgilendirileceksiniz yazıyor">
   <img src="docs/images/phone-email.jpg" width="32%" alt="Eşyanızı teslim alabilirsiniz başlıklı, teslim kodu yazan e-posta">
 </p>
 
@@ -34,7 +39,7 @@ seçer. Puanların anlamı:
 |---|---|---|
 | Görünüm | İki fotoğraftaki renk, biçim ve desen | DINOv2 |
 | Genel benzerlik | İki fotoğraftaki eşyanın türü ve genel hâli | OpenCLIP |
-| Tarif | Yazılı tarif ile bulunan eşyanın fotoğrafı | OpenCLIP |
+| Tarif | Yazılı tarif ile bulunan eşyanın fotoğrafı ve görevlinin yazdığı ad, not | OpenCLIP |
 | Üzerindeki yazı | Eşyada okunan yazı ile ilandaki yazı ve tarif | EasyOCR |
 
 Aday çıkmazsa ya da hiçbiri doğru değilse ilan için depoda arar. Son kararı puan değil görevli verir: aşağıdaki
