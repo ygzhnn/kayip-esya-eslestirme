@@ -20,12 +20,14 @@ from tests.conftest import PASSWORD, STAFF_EMAIL, TODAY, FakeExtractor, add_item
 
 def test_candidates_are_visible_only_to_staff(staff, visitor, db, outbox):
     url = add_report().url.path
+    before = visitor.get(url).text
     add_item(staff, title="Çizikli termos", location="Kuzey bahçesi")
     match = db.scalars(select(Match)).one()
 
     assert outbox == []
     page = visitor.get(url).text
-    assert "görevli kontrolü bekleniyor" in page
+    assert "Eşleşme olursa e-posta ile bilgilendirileceksiniz." in page
+    assert page == before  # aday çıktığı sayfadan anlaşılmaz
     hidden = ("Çizikli termos", "Kuzey bahçesi", "/images/", "/item", "benzer</span>", "teslim kodu")
     assert not any(s in page for s in hidden)
     assert visitor.get(f"{url}/item").status_code == 404
@@ -71,10 +73,11 @@ def test_item_found_before_loss_does_not_match(staff, db, outbox):
     assert db.scalars(select(Match)).all() == []
 
 
-def test_new_report_finds_stored_item_without_mail(staff, outbox):
-    assert "Henüz benzeyen bir eşya gelmedi" in add_report().text
+def test_new_report_finds_stored_item_without_mail(staff, db, outbox):
     add_item(staff)
-    assert "görevli kontrolü bekleniyor" in add_report().text
+    page = add_report().text
+    assert "bilgilendirileceksiniz.</strong> İletiyi ali@example.com adresine" in page
+    assert statuses(db) == {(1, 1): "suggested"}
     assert outbox == []
 
 
@@ -95,17 +98,23 @@ def test_confirm_and_return(staff, db, outbox):
     assert [r.status for r in db.scalars(select(LostReport).order_by(LostReport.id))] == ["closed", "open"]
 
 
-def test_mail_failure_keeps_match(staff, db, monkeypatch):
+def test_mail_failure_keeps_match(staff, visitor, db, monkeypatch):
     def fail(*_):
         raise OSError("sunucu yok")
 
     monkeypatch.setattr(notify_service, "send_mail", fail)
-    add_report(), add_item(staff)
+    url = add_report().url.path
+    add_item(staff)
     match = db.scalars(select(Match)).one()
     staff.post(f"/staff/matches/{match.id}/confirm")
     db.refresh(match)
     assert match.status == "confirmed"
     assert db.scalars(select(Notification)).one().error == "sunucu yok"
+    # e-posta gitmeden ilan sahibine bulundu denmez
+    page = visitor.get(url).text
+    assert "Aranıyor" in page and "bilgilendirileceksiniz" in page
+    assert not any(s in page for s in ("Bulundu", "Matara</h3>", "teslim kodu"))
+    assert visitor.get(f"{url}/item").status_code == 404
     assert "Yeniden gönder" in staff.get("/staff/matches").text
     assert "yine gönderilemedi" in staff.post(f"/staff/matches/{match.id}/mail").text
 
@@ -113,6 +122,9 @@ def test_mail_failure_keeps_match(staff, db, monkeypatch):
     monkeypatch.setattr(notify_service, "send_mail", lambda to, *_: sent.append(to))
     assert "Yeniden gönder" not in staff.post(f"/staff/matches/{match.id}/mail").text
     assert sent == ["ali@example.com"]
+    page = visitor.get(url).text
+    assert "Bulundu" in page and "Bilgileri ali@example.com adresine de gönderdik." in page
+    assert visitor.get(f"{url}/item").status_code == 200
 
 
 def test_staff_pages_open(staff):

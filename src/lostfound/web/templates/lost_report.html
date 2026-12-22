@@ -13,20 +13,18 @@
     <div class="flex flex-wrap items-start gap-5">
       {% if r.image_path %}<img class="size-28 rounded-xl object-cover" src="{{ url }}/photo?v={{ r.image_path[:8] }}&small=1" alt="İlan fotoğrafı">{% endif %}
       <div class="min-w-56 flex-1">
-        <div class="flex flex-wrap items-center gap-2"><h2 class="text-xl">{{ r.category }}</h2>{{ ui.status(r.status) }}</div>
+        <div class="flex flex-wrap items-center gap-2"><h2 class="text-xl">{{ r.category }}</h2>{{ ui.status(status) }}</div>
         {% if r.description %}<p class="mt-1.5 leading-relaxed whitespace-pre-line">{{ r.description }}</p>{% endif %}
         <p class="mt-1.5 text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}{% if r.lost_to != r.lost_from %} ile {{ r.lost_to|tarih }} arası{% endif %}</p>
       </div>
     </div>
-    {% if r.status == "matched" %}
+    {% if status == "matched" %}
       <div class="mt-6 rounded-lg bg-emerald-50 px-4 py-3 text-emerald-900">
-        <p><strong>Görevli eşyanızı buldu.</strong> Kayıp eşya bürosunda bu teslim kodunu söyleyin:</p>
+        <p class="wrap-anywhere"><strong>Görevli eşyanızı buldu.</strong> Bilgileri {{ r.email }} adresine de gönderdik. Kayıp eşya bürosunda bu teslim kodunu söyleyin:</p>
         <p class="mt-1 font-display text-2xl font-bold tracking-wider">{{ r.pickup_code }}</p>
       </div>
-    {% elif r.status == "open" and waiting %}
-      <p class="mt-6 rounded-lg bg-amber-100 px-4 py-3 text-amber-950 wrap-anywhere"><strong>Benzeyen eşyalar bulundu, görevli kontrolü bekleniyor.</strong> Eşya sizinse {{ r.email }} adresine e-posta göndereceğiz.</p>
-    {% elif r.status == "open" %}
-      <p class="mt-6 rounded-lg bg-mist px-4 py-3 wrap-anywhere">Henüz benzeyen bir eşya gelmedi. Görevli eşyanızı bulunca {{ r.email }} adresine e-posta göndereceğiz.</p>
+    {% elif status == "open" %}
+      <p class="mt-6 rounded-lg bg-mist px-4 py-3 wrap-anywhere"><strong>Eşleşme olursa e-posta ile bilgilendirileceksiniz.</strong> İletiyi {{ r.email }} adresine göndereceğiz.</p>
     {% elif item %}
       <p class="mt-6 rounded-lg bg-mist px-4 py-3">Eşyanız teslim edildi.</p>
     {% endif %}
