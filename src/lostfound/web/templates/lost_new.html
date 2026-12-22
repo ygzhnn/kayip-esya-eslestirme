@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui with context %}
+{% block title %}Kayıp ilanı ver{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-4xl">
+  <h1 class="text-3xl">Kayıp ilanı ver</h1>
+  <p class="mt-2 mb-6 text-soft">Fotoğraf veya tariften biri yeterli. İkisi birlikte daha iyi sonuç verir.</p>
+  <form method="post" enctype="multipart/form-data" class="panel grid gap-7 md:grid-cols-2" data-busy="Depoyla karşılaştırılıyor…">
+    <div class="space-y-5">
+      {{ ui.photo_input() }}
+      <div><label class="label" for="description">Tarif</label><textarea class="field" id="description" name="description" rows="5" maxlength="1000" placeholder="Rengi, markası, üzerindeki yazı veya çizikler">{{ form.description }}</textarea></div>
+    </div>
+    <div class="flex flex-col gap-5">
+      <div>{{ ui.category_select(form.category) }}</div>
+      <div><label class="label" for="location">Nerede kaybettiniz? <span class="font-normal text-soft">(isteğe bağlı)</span></label><input class="field" id="location" name="location" maxlength="150" value="{{ form.location }}" placeholder="Kütüphane, B blok"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="label" for="lost_from">En erken tarih</label><input class="field" id="lost_from" name="lost_from" type="date" max="{{ today() }}" value="{{ form.lost_from }}" required></div>
+        <div><label class="label" for="lost_to">En geç tarih</label><input class="field" id="lost_to" name="lost_to" type="date" max="{{ today() }}" value="{{ form.lost_to }}"></div>
+      </div>
+      <p class="-mt-2 text-sm text-soft">Tam gününü bilmiyorsanız aralık verin. En erken tarihten önce bulunan eşyalar karşılaştırılmaz.</p>
+      <button class="btn btn-main mt-auto">İlanı yayınla</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

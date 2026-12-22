@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui with context %}
+{% block title %}Eşya ara{% endblock %}
+{% block content %}
+<h1 class="mb-6 text-3xl">Eşya ara</h1>
+<div class="grid items-start gap-6 lg:grid-cols-[20rem_1fr]">
+  <form method="post" enctype="multipart/form-data" class="panel space-y-5 sm:p-5" data-busy="Karşılaştırılıyor…">
+    {{ ui.photo_input() }}
+    <div><label class="label" for="description">Tarif</label><textarea class="field" id="description" name="description" rows="4" maxlength="1000" placeholder="Rengi, markası, üzerindeki yazı veya çizikler">{{ form.description }}</textarea></div>
+    <div>{{ ui.category_select(form.category, "Tüm kategoriler", false) }}</div>
+    <button class="btn btn-main w-full">Ara</button>
+  </form>
+  <section aria-label="Sonuçlar">
+    {% if results is not defined %}
+      {{ ui.empty("Fotoğraf ya da tarif yeterli", "İkisini birlikte verirseniz benzer eşyaları ayırmak kolaylaşır.") }}
+    {% elif not results %}
+      {{ ui.empty("Bu aramaya uygun eşya yok", "Kategoriyi kaldırıp tekrar deneyin.") }}
+    {% else %}
+      <p class="mb-4 text-soft">En benzer {{ results|length }} eşya. Yüzde, benzerlik puanıdır; eşyanın aynı olduğunu kanıtlamaz.</p>
+      <ul class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {% for r in results %}
+          <li class="flex flex-col overflow-hidden rounded-2xl bg-white">
+            <div class="relative">
+              <img class="aspect-square w-full object-cover" src="/images/found/{{ r.item.id }}?v={{ r.item.image_path[:8] }}" alt="{{ r.item.title }}">
+              <div class="absolute top-3 left-3">{{ ui.score_badge(r.score) }}</div>
+            </div>
+            <div class="flex flex-1 flex-col p-4">
+              <h2 class="text-lg">{{ r.item.title }}</h2>
+              <p class="mt-1 text-sm text-soft">{{ r.item.location }}, {{ r.item.found_at|tarih }}</p>
+              <details class="mt-auto pt-3"><summary class="text-sm font-medium text-pine">Puan ayrıntısı</summary><div class="pt-3">{{ ui.breakdown(r.breakdown) }}</div></details>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+<div style="background:#f3f5f2;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#17302b">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden">
+    <img src="cid:esya" alt="{{ item.title }}" style="display:block;width:100%">
+    <div style="padding:28px">
+      <h1 style="font-size:22px;margin:0 0 14px">{{ subject }}</h1>
+      <p style="font-size:15px;line-height:1.6;margin:0 0 18px">Merhaba {{ name }}, {{ message }}</p>
+      <p style="font-size:15px;line-height:1.6;margin:0 0 24px">
+        <strong>{{ item.title }}</strong><br>
+        {{ item.location }}, {{ item.found_at.strftime("%d.%m.%Y") }}
+      </p>
+      <a href="{{ url }}" style="display:inline-block;background:#17473d;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:9px;font-size:15px">İlanlarıma git</a>
+    </div>
+  </div>
+</div>

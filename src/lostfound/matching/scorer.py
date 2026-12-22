@@ -1,0 +1,59 @@
+from dataclasses import dataclass
+
+import numpy as np
+
+from lostfound.config import get_scoring_config
+from lostfound.ocr.postprocess import text_similarity
+
+
+@dataclass
+class Features:
+    """Bir kaydın karşılaştırmada kullanılan bilgileri."""
+
+    clip_img: np.ndarray | None = None
+    clip_txt: np.ndarray | None = None
+    dino: np.ndarray | None = None
+    ocr_text: str = ""
+    ocr_confidence: float = 0.0
+    description: str = ""
+
+
+def _cosine(a: np.ndarray | None, b: np.ndarray | None) -> float | None:
+    return None if a is None or b is None else float(a @ b)
+
+
+def _ocr_signal(lost: Features, found: Features) -> float | None:
+    photo = text_similarity(found.ocr_text, lost.ocr_text)
+    # tarifte yazıdan bahsedilmemesi eşya farklı demek değil, sadece eşleşme sayılır
+    described = text_similarity(found.ocr_text, lost.description) or None
+    values = [v for v in (photo, described) if v is not None]
+    return max(values) if values else None
+
+
+def compare(lost: Features, found: Features) -> dict[str, float | None]:
+    """Ham benzerlikler; hesaplanamayan sinyal None olur."""
+    return {
+        "dino": _cosine(lost.dino, found.dino),
+        "clip_img": _cosine(lost.clip_img, found.clip_img),
+        "clip_txt": _cosine(lost.clip_txt, found.clip_img),
+        "ocr": _ocr_signal(lost, found),
+    }
+
+
+def combine(signals: dict[str, float | None]) -> tuple[float, dict[str, float]]:
+    """Sinyalleri tek skorda toplar; eksik sinyalin ağırlığı diğerlerine dağılır."""
+    cfg = get_scoring_config()
+    scaled = {}
+    for name, value in signals.items():
+        if value is not None:
+            low, high = cfg["ranges"][name]
+            scaled[name] = float(np.clip((value - low) / (high - low), 0, 1))
+    total = sum(cfg["weights"][n] for n in scaled)
+    if not total:
+        return 0.0, {}
+    score = sum(cfg["weights"][n] * v for n, v in scaled.items()) / total
+    return score, scaled
+
+
+def score_pair(lost: Features, found: Features) -> tuple[float, dict[str, float]]:
+    return combine(compare(lost, found))

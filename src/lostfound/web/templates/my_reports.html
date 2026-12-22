@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui with context %}
+{% block title %}İlanlarım{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+  <h1 class="text-3xl">İlanlarım</h1>
+  {% if reports %}<a class="btn btn-main" href="/lost/new">Yeni ilan ver</a>{% endif %}
+</div>
+{% if not reports %}
+  {{ ui.empty("Henüz ilanınız yok", "Kaybettiğiniz eşyayı anlatın. Görevli eşyanızı bulunca size e-posta gönderelim.", "/lost/new", "Kayıp ilanı ver") }}
+{% endif %}
+<div class="space-y-6">
+  {% for r in reports %}
+    {% set confirmed = r.matches|selectattr("status", "equalto", "confirmed")|list %}
+    {% set waiting = r.matches|selectattr("status", "equalto", "suggested")|list %}
+    <article class="panel">
+      <div class="flex flex-wrap items-start gap-5">
+        {% if r.image_path %}<img class="size-24 rounded-xl object-cover" src="/images/lost/{{ r.id }}?v={{ r.image_path[:8] }}" alt="İlan fotoğrafı">{% endif %}
+        <div class="min-w-56 flex-1">
+          <div class="flex flex-wrap items-center gap-2"><h2 class="text-xl">{{ r.category }}</h2>{{ ui.status(r.status) }}</div>
+          {% if r.description %}<p class="mt-1.5 max-w-2xl leading-relaxed">{{ r.description }}</p>{% endif %}
+          <p class="mt-1.5 text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}{% if r.lost_to != r.lost_from %} ile {{ r.lost_to|tarih }} arası{% endif %}</p>
+        </div>
+        {% if r.status == "open" %}
+          <form method="post" action="/lost/{{ r.id }}/close" data-confirm="İlan kapatılsın mı? Artık eşleşme aranmaz."><button class="btn btn-plain">İlanı kapat</button></form>
+        {% elif can_delete(r) %}
+          <form method="post" action="/lost/{{ r.id }}/delete" data-confirm="İlan ve fotoğrafı tamamen silinsin mi? Bu işlem geri alınamaz."><button class="btn border border-line bg-white text-red-800 hover:border-red-800">Sil</button></form>
+        {% endif %}
+      </div>
+      {% if r.status == "matched" %}<p class="mt-5 rounded-lg bg-emerald-50 px-4 py-3 text-emerald-900">Görevli eşleşmeyi onayladı. Kimliğinizle kayıp eşya bürosundan teslim alabilirsiniz.</p>{% endif %}
+      {% if confirmed %}
+        <h3 class="mt-6 mb-3">Bulunan eşyanız</h3>
+        <ul class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          {% for m in confirmed %}
+            <li>
+              <div class="relative overflow-hidden rounded-xl">
+                <img class="aspect-square w-full object-cover" src="/images/found/{{ m.found_item.id }}?v={{ m.found_item.image_path[:8] }}" alt="{{ m.found_item.title }}">
+              </div>
+              <p class="mt-2 font-semibold">{{ m.found_item.title }}</p>
+              <p class="text-sm text-soft">{{ m.found_item.location }}, {{ m.found_item.found_at|tarih }}</p>
+            </li>
+          {% endfor %}
+        </ul>
+      {% elif r.status == "open" and waiting %}
+        <p class="mt-5 rounded-lg bg-amber-100 px-4 py-3 text-amber-950"><strong>Benzeyen eşyalar bulundu, görevli kontrolü bekleniyor.</strong> Eşya sizinse {{ user.email }} adresine e-posta göndereceğiz.</p>
+      {% elif r.status == "open" %}
+        <p class="mt-5 text-soft">Henüz benzeyen bir eşya gelmedi. Gelince {{ user.email }} adresine yazacağız.</p>
+      {% endif %}
+    </article>
+  {% endfor %}
+</div>
+{% endblock %}

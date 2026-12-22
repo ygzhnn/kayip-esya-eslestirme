@@ -1,0 +1,52 @@
+import logging
+import threading
+from functools import lru_cache
+
+from PIL import Image
+
+from lostfound.matching.scorer import Features
+
+log = logging.getLogger(__name__)
+
+
+class Extractor:
+    """Fotoğraf ve tariften karşılaştırma bilgilerini çıkarır."""
+
+    def __init__(self):
+        # ağır kütüphaneler yalnızca model gerektiğinde yüklensin
+        from lostfound.embeddings.clip_encoder import ClipEncoder
+        from lostfound.embeddings.dino_encoder import DinoEncoder
+        from lostfound.ocr.reader import OcrReader
+
+        self.clip, self.dino, self.ocr = ClipEncoder(), DinoEncoder(), OcrReader()
+        self.lock = threading.Lock()
+
+    def extract(self, image: Image.Image | None, description: str = "") -> Features:
+        features = Features(description=description)
+        with self.lock:
+            if image is not None:
+                features.clip_img = self.clip.encode_images([image])[0]
+                features.dino = self.dino.encode_images([image])[0]
+                result = self.ocr.read(image)
+                features.ocr_text, features.ocr_confidence = result.text, result.confidence
+            if description.strip():
+                features.clip_txt = self.clip.encode_texts([description])[0]
+        return features
+
+
+_load_lock = threading.Lock()
+
+
+@lru_cache
+def _build() -> Extractor:
+    log.info("Modeller yükleniyor")
+    return Extractor()
+
+
+def get_extractor() -> Extractor:
+    with _load_lock:  # iki istek modeli iki kez yüklemesin
+        return _build()
+
+
+def is_ready() -> bool:
+    return _build.cache_info().currsize > 0

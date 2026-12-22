@@ -1,7 +1,21 @@
-# skor ağırlıkları ve eşikler (Salı/Çarşamba test setiyle ayarlanacak)
+# ağırlıklar ve eşik scripts/evaluate.py çıktısına göre ayarlanır
 scoring:
-  w_dino: 0.35
-  w_clip_img: 0.25
-  w_clip_txt: 0.25
-  w_ocr: 0.15
-  auto_match_threshold: 0.60
+  weights:
+    dino: 0.35
+    clip_img: 0.25
+    clip_txt: 0.25
+    ocr: 0.15
+  # ham benzerliği 0-1 arasına çeken alt ve üst sınırlar
+  ranges:
+    dino: [0.10, 0.80]
+    clip_img: [0.45, 0.90]
+    clip_txt: [0.08, 0.35]
+    ocr: [0.0, 1.0]
+  # aday eşiği düşük tutulur, son kararı görevli verir
+  auto_match_threshold: 0.50
+  # görevliye ilan başına gösterilen aday sayısı
+  max_candidates: 3
+  # aynı ilanın adayları bu kadar yakınsa görevli uyarılır
+  close_score_gap: 0.15
+  # bundan düşük sonuçlar aramada gösterilmez
+  min_search_score: 0.15

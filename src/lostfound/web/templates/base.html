@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Kayıp Eşya{% endblock %}</title>
+  <link rel="icon" href="/static/icon.svg">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Instrument+Sans:wght@400;500;600&display=swap">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style type="text/tailwindcss">
+    @theme {
+      --font-sans: "Instrument Sans", system-ui, sans-serif;
+      --font-display: "Bricolage Grotesque", "Instrument Sans", sans-serif;
+      --color-pine: #17473d;
+      --color-pine-dark: #0f332c;
+      --color-ink: #17302b;
+      --color-soft: #566b65;
+      --color-mist: #f1f4f1;
+      --color-line: #d9e0db;
+      --color-tag: #f5bd3d;
+    }
+    @layer base {
+      h1, h2, h3 { @apply font-display font-bold tracking-tight text-balance; }
+      button, summary, label[for] { @apply cursor-pointer; }
+      :focus-visible { @apply outline-2 outline-offset-2 outline-pine; }
+    }
+    @layer components {
+      .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-semibold whitespace-nowrap transition-colors disabled:opacity-60; }
+      .btn-main { @apply bg-pine text-white hover:bg-pine-dark; }
+      .btn-plain { @apply border border-line bg-white text-ink hover:border-pine; }
+      .field { @apply w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-ink placeholder:text-soft/70 focus:border-pine; }
+      .label { @apply mb-1.5 block font-medium; }
+      .panel { @apply rounded-2xl bg-white p-5 sm:p-7; }
+      .chip { @apply inline-block rounded-md px-2 py-0.5 text-sm font-medium whitespace-nowrap; }
+      .nav { @apply rounded-lg px-3 py-2 font-medium whitespace-nowrap text-soft hover:text-ink aria-[current=page]:bg-mist aria-[current=page]:text-ink; }
+    }
+  </style>
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="flex min-h-screen flex-col bg-mist font-sans text-ink antialiased">
+  <header class="border-b border-line bg-white">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 sm:px-6">
+      <a href="/" class="flex items-center gap-2 font-display text-lg font-bold">
+        <img src="/static/icon.svg" alt="" class="size-7">Kayıp Eşya
+      </a>
+      {% if user %}
+        {% set links = [("/staff/matches", "Eşleşmeler"), ("/staff/found", "Eşyalar"), ("/staff/reports", "İlanlar"), ("/staff/search", "Ara")] if user.role == "staff" else [("/me/reports", "İlanlarım")] %}
+        <nav class="order-last -mx-3 flex w-full overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">
+          {% for url, text in links %}
+            <a class="nav" href="{{ url }}" {% if request.url.path == url %}aria-current="page"{% endif %}>{{ text }}</a>
+          {% endfor %}
+        </nav>
+        <div class="ml-auto flex items-center gap-4">
+          <span class="hidden text-soft md:inline">{{ user.name }}{% if user.role == "staff" %}, görevli{% endif %}</span>
+          <form method="post" action="/logout"><button class="font-medium text-soft hover:text-ink">Çıkış</button></form>
+        </div>
+      {% else %}
+        <div class="ml-auto flex items-center gap-2">
+          <a class="nav" href="/login">Giriş yap</a>
+          <a class="btn btn-main" href="/register">Hesap aç</a>
+        </div>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+    {% if flash %}<p role="status" class="mb-6 rounded-lg bg-pine px-4 py-3 text-white">{{ flash }}</p>{% endif %}
+    {% if error %}<p role="alert" class="mb-6 rounded-lg bg-red-50 px-4 py-3 text-red-800">{{ error }}</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui with context %}
+{% block title %}Eşya kaydet{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-4xl">
+  <h1 class="text-3xl">Bulunan eşyayı kaydet</h1>
+  <p class="mt-2 mb-6 text-soft">Kaydettiğinizde açık ilanlarla karşılaştırılır, benzerler Eşleşmeler sayfasına düşer.</p>
+  <form method="post" enctype="multipart/form-data" class="panel grid gap-7 md:grid-cols-2" data-busy="Kaydediliyor…">
+    <div class="space-y-5">
+      {{ ui.photo_input(true) }}
+      <p class="text-sm text-soft">Eşya kareyi doldursun, varsa yazısı okunsun.</p>
+      <div><label class="label" for="description">Not <span class="font-normal text-soft">(isteğe bağlı, yalnızca görevli görür)</span></label><textarea class="field" id="description" name="description" rows="3" maxlength="1000">{{ form.description }}</textarea></div>
+    </div>
+    <div class="flex flex-col gap-5">
+      <div><label class="label" for="title">Eşya adı</label><input class="field" id="title" name="title" maxlength="100" value="{{ form.title }}" placeholder="Siyah cüzdan" required></div>
+      <div>{{ ui.category_select(form.category) }}</div>
+      <div><label class="label" for="location">Bulunduğu yer</label><input class="field" id="location" name="location" maxlength="150" value="{{ form.location }}" placeholder="Kafeterya, giriş kat" required></div>
+      <div><label class="label" for="found_at">Bulunma tarihi</label><input class="field" id="found_at" name="found_at" type="date" max="{{ today() }}" value="{{ form.found_at or today() }}" required></div>
+      <button class="btn btn-main mt-auto">Eşyayı kaydet</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

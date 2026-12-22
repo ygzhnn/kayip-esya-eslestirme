@@ -3,9 +3,9 @@
 ## 1. Amaç
 
 Üniversite, havalimanı, hastane, AVM gibi alanlarda **bulunan eşyaları** (fotoğraf + konum + tarih) kayıt altına almak ve
-eşyasını **kaybeden kişinin** fotoğraf ya da yazılı tarifle yaptığı aramayı en olası eşleşmelere göre sıralamak.
-Sisteme yeni bir bulunan eşya girildiğinde açık kayıp ilanlarıyla **otomatik** karşılaştırılır; güçlü bir eşleşme
-çıkarsa ilan sahibine **e-posta** gider.
+eşyasını **kaybeden kişinin** fotoğraf ya da yazılı tarifle verdiği ilanla en olası eşleşmeleri görevliye sıralamak.
+Sisteme yeni bir bulunan eşya girildiğinde açık kayıp ilanlarıyla **otomatik** karşılaştırılır; görevli
+adaylardan birini eşleştirince ilan sahibine **e-posta** gider.
 
 ## 2. Kararlar
 
@@ -13,8 +13,9 @@ Sisteme yeni bir bulunan eşya girildiğinde açık kayıp ilanlarıyla **otomat
 |---|---|
 | Teslim | Proje **Cuma 25 Aralık 2026**'da tamamen biter: çalışan demo, README ve sunum dahil |
 | Arayüz | Görsel olarak düzgün, sade bir web arayüzü. FastAPI + Jinja2 şablonları + Tailwind (CDN); ayrı bir frontend projesi yok |
-| Bildirim | Kayıp ilanı veren kullanıcıya, eşleşme bulunduğunda otomatik e-posta (SMTP). Geliştirmede Mailpit, gerçekte Gmail SMTP |
+| Bildirim | Görevli eşleştirince ilan sahibine otomatik e-posta (SMTP). Geliştirmede Mailpit, gerçekte Gmail SMTP |
 | Roller | **Kullanıcı** ve **görevli** ayrı; e-posta + şifre ile giriş, oturum çerezi |
+| Güvenlik | Kullanıcı onaydan önce adayları, bulunan eşya fotoğraflarını ve aramayı göremez; sahte sahiplenmeyi önler |
 
 ### Roller ne yapar?
 
@@ -22,8 +23,8 @@ Sisteme yeni bir bulunan eşya girildiğinde açık kayıp ilanlarıyla **otomat
 |---|---|
 | Kayıt olur, giriş yapar | Giriş yapar (hesabı seed script'iyle açılır) |
 | Kayıp ilanı verir (fotoğraf ve/veya tarif, konum, tarih aralığı) | Bulunan eşya kaydeder (fotoğraf, kategori, konum, tarih) |
-| Kayıtlı eşyalarda fotoğraf/tarifle arama yapar | Tüm ilanları ve önerilen eşleşmeleri görür |
-| Kendi ilanlarını ve önerilen eşleşmeleri görür | Eşleşmeyi onaylar / reddeder, eşyayı "teslim edildi" yapar |
+| İlanının durumunu görür ("görevli kontrolü bekleniyor") | Arama yapar, tüm ilanları ve ilan başına ilk 3 adayı görür |
+| Onaylanan eşyasını görür | Eşleşmeyi onaylar / reddeder, eşyayı "teslim edildi" yapar |
 | E-posta bildirimi alır | |
 
 ## 3. Modüller ve Teknolojiler
@@ -61,7 +62,7 @@ flowchart LR
     SEARCH --> DB
     APP -->|yeni bulunan eşya| AUTO[Otomatik eşleştirme]
     AUTO --> SEARCH
-    AUTO --> MAIL[E-posta]
+    AUTO -->|görevli onayı| MAIL[E-posta]
     MAIL --> SMTP[Mailpit / Gmail SMTP]
 ```
 
@@ -87,12 +88,12 @@ skor = w_dino·sim_dino + w_clip_img·sim_clip_img + w_clip_txt·sim_clip_txt + 
 
 1. Görevli bulunan eşyayı kaydeder → embedding + OCR üretilir.
 2. Arka planda tüm **açık** ilanlarla skor hesaplanır.
-3. Eşiği geçen her ilan için `matches` kaydı (`suggested`) açılır, ilan sahibine e-posta gider
-   ("İlanınıza benzeyen bir eşya bulundu", eşya fotoğrafı küçük resmi + bağlantı).
-4. Aynı ilan–eşya çifti için ikinci kez e-posta gitmez (`notifications` tablosu).
-5. Görevli eşleşmeyi onaylarsa kullanıcıya ikinci e-posta: "Eşyanızı teslim alabilirsiniz".
+3. Eşiği geçen her ilan için `matches` kaydı (`suggested`) açılır. Kullanıcı yalnızca
+   "görevli kontrolü bekleniyor" yazısını görür.
+4. Görevli ilk 3 adaydan birini eşleştirince kullanıcıya "Eşyanızı teslim alabilirsiniz" e-postası gider.
+5. Aynı ilan–eşya çifti için ikinci kez e-posta gitmez (`notifications` tablosu).
 
-Ters yön de çalışır: yeni ilan verildiğinde mevcut bulunan eşyalarla hemen karşılaştırılır, sonuçlar ekranda gösterilir.
+Ters yön de çalışır: yeni ilan verildiğinde mevcut bulunan eşyalarla hemen karşılaştırılır, adaylar görevliye düşer.
 
 ## 5. Veritabanı şeması
 
@@ -150,9 +151,7 @@ Cuma akşamı proje **bitmiş** olur; sonraya iş bırakılmaz. Her gün kendi b
 Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kayıt → embedding → arama → otomatik eşleşme → e-posta → Docker) asla.
 
 1. Arayüz süslemeleri (animasyon, ekstra filtreler)
-2. Görevlinin "onaylandı" e-postası (ilk "eşleşme bulundu" e-postası kalır)
-3. Ters yönde anlık eşleşme (ilan verirken öneri gösterme)
-4. Birim testlerinin kapsamı (en azından skor ve giriş testleri kalır)
+2. Birim testlerinin kapsamı (en azından skor ve giriş testleri kalır)
 
 ### Kapsam dışı (zaman kalırsa)
 
@@ -166,9 +165,9 @@ Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kay
 | Rol | Sayfa / uç | İş |
 |---|---|---|
 | Herkes | `GET/POST /login`, `/register`, `/logout` | Giriş, kayıt |
-| Kullanıcı | `GET/POST /lost/new` | Kayıp ilanı ver, anında olası eşleşmeleri gör |
-| Kullanıcı | `GET/POST /search` | Fotoğraf ve/veya tarifle arama |
-| Kullanıcı | `GET /me/reports` | Kendi ilanları ve önerilen eşleşmeler |
+| Kullanıcı | `GET/POST /lost/new` | Kayıp ilanı ver |
+| Görevli | `GET/POST /staff/search` | Fotoğraf ve/veya tarifle arama |
+| Kullanıcı | `GET /me/reports` | Kendi ilanları ve durumları |
 | Görevli | `GET/POST /staff/found/new` | Bulunan eşya kaydı → otomatik eşleştirme |
 | Görevli | `GET /staff/matches` | Önerilen eşleşmeler, onay / ret |
 | Görevli | `POST /staff/found/{id}/returned` | Teslim edildi |

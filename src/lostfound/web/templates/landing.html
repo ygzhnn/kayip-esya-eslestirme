@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="grid items-center gap-10 py-6 lg:grid-cols-[1.1fr_1fr] lg:py-14">
+  <div>
+    <h1 class="text-4xl leading-tight sm:text-5xl">Kaybettiğiniz eşyayı birlikte bulalım</h1>
+    <p class="mt-5 max-w-xl text-lg leading-relaxed text-soft">Eski bir fotoğrafını yükleyin ya da birkaç kelimeyle tarif edin. Depodaki eşyalarla karşılaştıralım, görevli eşyanızı bulunca size e-posta gönderelim.</p>
+    <div class="mt-8 flex flex-wrap gap-3">
+      <a class="btn btn-main" href="/register">Kayıp ilanı ver</a>
+      <a class="btn btn-plain" href="/login">Giriş yap</a>
+    </div>
+  </div>
+  <div class="rounded-2xl bg-pine p-7 text-white sm:p-9">
+    <p class="text-white/75">Örnek tarif</p>
+    <p class="mt-3 font-display text-2xl leading-snug font-semibold">“Petrol yeşili matara, siyah kapaklı, alt kısmında NOVA yazıyor.”</p>
+    <dl class="mt-8 space-y-4 border-t border-white/20 pt-6">
+      <div><dt class="font-semibold text-tag">Görünüm</dt><dd class="text-white/85">Renk, biçim ve desen karşılaştırılır.</dd></div>
+      <div><dt class="font-semibold text-tag">Tarif</dt><dd class="text-white/85">Yazdıklarınız fotoğraflarla eşleştirilir.</dd></div>
+      <div><dt class="font-semibold text-tag">Üzerindeki yazı</dt><dd class="text-white/85">Marka, isim ve harfler okunur.</dd></div>
+    </dl>
+  </div>
+</section>
+{% endblock %}

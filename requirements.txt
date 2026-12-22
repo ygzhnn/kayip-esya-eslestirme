@@ -13,4 +13,15 @@ pyyaml>=6.0
 pytest>=8.0
 httpx>=0.27
 
-# model, veritabanı ve OCR paketleri ilgili günlerde eklenecek
+# modeller ve OCR (torch ayrı kurulur, README'ye bak)
+open_clip_torch>=3.0
+transformers>=4.50
+sentencepiece>=0.2
+easyocr>=1.7
+rapidfuzz>=3.9
+pillow>=11.0
+numpy>=2.0
+
+# veritabanı ve giriş
+sqlalchemy>=2.0
+bcrypt>=4.2
