@@ -6,7 +6,7 @@ from lostfound.db.models import Embedding, FoundItem, LostReport, OcrText
 from lostfound.matching.scorer import Features
 from lostfound.ocr.postprocess import tokenize
 
-VECTOR_KINDS = ("clip_img", "clip_txt", "dino")
+VECTOR_KINDS = ("clip_img", "clip_tile", "clip_cut", "dino", "clip_txt", "clip_part", "clip_color")
 
 # kaydın vektörleri sonradan değişmez, her aramada diskten okunmasın
 _cache: dict[tuple[str, int], Features] = {}
@@ -14,13 +14,6 @@ _cache: dict[tuple[str, int], Features] = {}
 
 def _owner_type(record: FoundItem | LostReport) -> str:
     return "found" if isinstance(record, FoundItem) else "lost"
-
-
-def written_text(record: FoundItem | LostReport) -> str:
-    """İlanda tarif, eşyada görevlinin yazdığı ad ve not."""
-    if isinstance(record, FoundItem):
-        return ". ".join(filter(None, (record.title, record.description)))
-    return record.description
 
 
 def save_features(db: Session, record: FoundItem | LostReport, features: Features) -> None:
@@ -47,16 +40,15 @@ def load_features(db: Session, records: list[FoundItem] | list[LostReport]) -> d
     if not records:
         return {}
     owner = _owner_type(records[0])
-    missing = {r.id: written_text(r) for r in records if (owner, r.id) not in _cache}
+    missing = {r.id: r.description for r in records if (owner, r.id) not in _cache}
     if missing:
         loaded: dict[int, Features] = {}
         vectors = select(Embedding.owner_id, Embedding.kind, Embedding.dim, Embedding.vector)
         for owner_id, kind, dim, raw in db.execute(
             vectors.where(Embedding.owner_type == owner, Embedding.owner_id.in_(missing))
         ):
-            vector = np.frombuffer(raw, dtype=np.float32)
             features = loaded.setdefault(owner_id, Features(description=missing[owner_id]))
-            setattr(features, kind, vector.reshape(-1, dim) if kind == "clip_txt" else vector)
+            setattr(features, kind, np.frombuffer(raw, dtype=np.float32).reshape(-1, dim))
         texts = select(OcrText.owner_id, OcrText.raw_text)
         for owner_id, text in db.execute(texts.where(OcrText.owner_type == owner, OcrText.owner_id.in_(loaded))):
             loaded[owner_id].ocr_text = text

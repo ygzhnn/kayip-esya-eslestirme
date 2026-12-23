@@ -1,13 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Görevli girişi{% endblock %}
-{% block content %}
-<div class="mx-auto max-w-md">
-  <h1 class="mb-6 text-3xl">Görevli girişi</h1>
-  <form method="post" class="panel space-y-5">
-    <div><label class="label" for="email">E-posta</label><input class="field" id="email" name="email" type="email" autocomplete="email" value="{{ form.email if form }}" required></div>
-    <div><label class="label" for="password">Şifre</label><input class="field" id="password" name="password" type="password" autocomplete="current-password" required></div>
-    <button class="btn btn-main w-full">Giriş yap</button>
-  </form>
-  <p class="mt-5 text-center text-soft">Eşyanızı mı kaybettiniz? <a class="font-semibold text-pine underline underline-offset-4" href="/lost/new">Kayıp ilanı verin</a></p>
-</div>
+{% block page %}
+<main class="flex flex-1 flex-col items-center overflow-hidden bg-signal px-4 pb-16">
+  <div class="mt-3 h-2.5 w-screen bg-ink"></div>
+  <div class="-mt-3.5 flex w-full max-w-md flex-col items-center">
+    <svg class="z-10 -mb-6 h-20 w-11" viewBox="0 0 24 46" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" aria-hidden="true"><path d="M5 9a7 7 0 1 1 9 6.500C12 16.500 12 18 12 21v11a5.500 5.500 0 1 0 5.500 5.500"/></svg>
+    <div class="tag w-full px-6 pt-10 pb-8 text-left sm:px-9">
+      <h1 class="mb-6 text-center text-3xl">Görevli girişi</h1>
+      {{ ui.notices(flash, error) }}
+      <form method="post" class="space-y-5">
+        <div><label class="label" for="email">E-posta</label><input class="field" id="email" name="email" type="email" autocomplete="email" value="{{ form.email if form }}" required></div>
+        <div><label class="label" for="password">Şifre</label><input class="field" id="password" name="password" type="password" autocomplete="current-password" required></div>
+        <button class="btn btn-main min-h-12 w-full">Giriş yap</button>
+      </form>
+      <p class="mt-6 border-t border-dashed border-ink/40 pt-5 text-center">Eşyanızı mı kaybettiniz? <a class="link" href="/lost/new">Kayıp ilanı verin</a></p>
+    </div>
+  </div>
+</main>
 {% endblock %}

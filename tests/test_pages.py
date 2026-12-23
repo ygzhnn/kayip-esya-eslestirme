@@ -7,9 +7,9 @@ from PIL import Image
 from sqlalchemy import event, select
 
 from lostfound.config import get_settings
-from lostfound.db.models import FoundItem, LostReport, User
+from lostfound.db.models import FoundItem, LostReport, Match, User
 from lostfound.db.session import engine
-from lostfound.images import SMALL_SIDE, open_upload, save_image
+from lostfound.images import ITEM_SIDE, SMALL_SIDE, open_upload, save_image, save_item_view
 from lostfound.web import deps
 from lostfound.web.main import app
 from lostfound.web.routers import staff as staff_routes
@@ -69,9 +69,12 @@ def test_waiting_reports_are_paged(staff, outbox, monkeypatch):
     add_report("ali@example.com"), add_report("veli@example.com")
     owners = [re.findall(r">(\w+)@example.com</p>", staff.get(f"/staff/matches?page={n}").text) for n in (1, 2)]
     assert sorted(owners) == [["ali"], ["veli"]]
+    # ilanlar sayfasındaki bağlantı ilanın bulunduğu sayfayı açar
+    for number, who in ((1, "ali"), (2, "veli")):
+        assert f">{who}@example.com</p>" in staff.get(f"/staff/matches?report={number}").text
 
 
-def test_query_count_does_not_grow_with_rows(staff, visitor, outbox):
+def test_query_count_does_not_grow_with_rows(staff, visitor, db, outbox):
     url = add_report().url.path
     add_item(staff)
     counts = []
@@ -80,13 +83,17 @@ def test_query_count_does_not_grow_with_rows(staff, visitor, outbox):
         seen = []
         listener = lambda *args: seen.append(args[2])  # noqa: E731
         event.listen(engine, "before_cursor_execute", listener)
-        for client, page in ((staff, "/staff/matches"), (staff, "/staff/reports"), (visitor, url)):
-            assert client.get(page).status_code == 200
+        for page in ("", "/matches", "/handover", "/found", "/reports"):
+            assert staff.get(f"/staff{page}").status_code == 200
+        assert visitor.get(url).status_code == 200
         event.remove(engine, "before_cursor_execute", listener)
         counts.append(len(seen))
 
+    staff.post("/staff/matches/1/confirm"), add_report(), add_item(staff)
     measure()
     add_report(), add_report(), add_item(staff), add_item(staff)
+    first = db.scalars(select(Match).where(Match.status == "suggested")).first()
+    staff.post(f"/staff/matches/{first.id}/confirm")
     measure()
     assert counts[0] == counts[1]
 
@@ -100,10 +107,23 @@ def test_small_photo_copy(visitor, db):
     assert Image.open(io.BytesIO(visitor.get(f"{url}/photo?small=1").content)).width == SMALL_SIDE
     assert f"{url}/photo?v={report.image_path[:8]}&small=1" in visitor.get(url).text
 
-    small = get_settings().image_path / "small" / report.image_path
-    assert small.exists()
+    # model çalışınca aynı adres eşyaya yakınlaştırılmış kopyayı verir, tarayıcı eskisini saklamasın
+    assert visitor.get(f"{url}/photo?small=1").headers["cache-control"] == "no-cache"
+    save_item_view(report.image_path, Image.new("RGB", (1600, 900)), (0.0, 0.4, 0.2, 0.6))
+    r = visitor.get(f"{url}/photo?small=1")
+    assert Image.open(io.BytesIO(r.content)).size == (384, 384) and "max-age" in r.headers["cache-control"]
+
+    copies = [get_settings().image_path / folder / report.image_path for folder in ("small", "item", "")]
+    assert all(c.exists() for c in copies)
     visitor.post(f"{url}/close"), visitor.post(f"{url}/delete")
-    assert not small.exists()
+    assert not any(c.exists() for c in copies)
+
+
+def test_long_item_is_not_cut_in_the_close_view(db):
+    name = save_image(Image.new("RGB", (900, 1600)))
+    save_item_view(name, Image.new("RGB", (900, 1600)), (0.4, 0.0, 0.6, 1.0))  # dik duran şemsiye
+    view = Image.open(get_settings().image_path / "item" / name)
+    assert view.size == (ITEM_SIDE * 900 // 1600, ITEM_SIDE)
 
 
 def test_photo_is_turned_shrunk_and_flattened():

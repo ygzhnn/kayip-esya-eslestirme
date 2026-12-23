@@ -1,4 +1,3 @@
 {% extends "base.html" %}
-{% import "macros.html" as ui %}
 {% block title %}Bir sorun var{% endblock %}
-{% block content %}{{ ui.empty(message, "Ana sayfaya dönüp tekrar deneyebilirsiniz.", "/", "Ana sayfaya dön") }}{% endblock %}
+{% block content %}{{ ui.empty(message, "Geri dönüp tekrar deneyebilirsiniz.", "/staff" if user else "/", "Genel bakışa dön" if user else "Ana sayfaya dön", "ilan") }}{% endblock %}

@@ -36,9 +36,9 @@ adaylardan birini eşleştirince ilan sahibine **e-posta** gider.
 | Aşama | Açıklama | Teknolojiler |
 |---|---|---|
 | 1. Kayıt | Bulunan eşya ve kayıp ilanı formları, görsel yükleme | FastAPI, Pydantic, Pillow |
-| 2. Ön işleme | Boyutlandırma, EXIF yön düzeltme, listeler için küçük kopya | Pillow |
+| 2. Ön işleme | Boyutlandırma, EXIF yön düzeltme; eşyayı fotoğrafta bulup zemininden ayırma, yakın planlara bölme | Pillow, DINOv2, OpenCV |
 | 3. Metin–görüntü embedding | Tarif ↔ fotoğraf aynı uzayda; Türkçe tarif için çok dilli model | OpenCLIP (`xlm-roberta-base-ViT-B-32`) |
-| 4. Görsel benzerlik | Fotoğraf ↔ fotoğraf ince ayrıntı benzerliği | DINOv2 (`facebook/dinov2-base`) |
+| 4. Görsel benzerlik | Fotoğraf ↔ fotoğraf: ayrıntılar, genel görünüm, biçim ve doku | OpenCLIP, DINOv2 (`facebook/dinov2-base`) |
 | 5. OCR | Eşya üzerindeki marka / yazı tespiti ve temizleme | EasyOCR (`tr`, `en`), regex, rapidfuzz |
 | 6. Veritabanı | Görevli hesapları, kayıtlar, embedding'ler (BLOB), OCR, eşleşmeler, bildirimler | SQLite, SQLAlchemy |
 | 7. Arama + skor | Vektör benzerliği + OCR eşleşmesi + tarih ve kategori kuralı → tek skor | NumPy (kosinüs) |
@@ -55,7 +55,7 @@ adaylardan birini eşleştirince ilan sahibine **e-posta** gider.
 flowchart LR
     U[İlan veren / Görevli<br/>tarayıcı] -->|HTML| APP[FastAPI + Jinja2]
     APP --> AUTH[Görevli girişi / gizli ilan adresi]
-    APP --> PRE[Ön işleme]
+    APP --> PRE[Ön işleme<br/>eşyayı bulma]
     PRE --> CLIP[OpenCLIP]
     PRE --> DINO[DINOv2]
     PRE --> OCR[EasyOCR]
@@ -74,28 +74,39 @@ flowchart LR
 
 | Sorgu | Kullanılan sinyaller |
 |---|---|
-| Sadece fotoğraf | DINOv2 görsel–görsel + CLIP görsel–görsel + OCR metni |
-| Sadece tarif | CLIP metin→görsel + CLIP metin→metin (görevlinin yazdığı ad ve not) + tarifteki kelimeler ↔ OCR metni (ör. "Samsung", "ODTÜ") |
+| Sadece fotoğraf | CLIP ile ayrıntılar ve genel görünüm + DINOv2 ile biçim + OCR metni |
+| Sadece tarif | CLIP metin→görsel + tarifteki renkler + CLIP metin→metin (görevlinin notu) + tarifteki kelimeler ↔ OCR metni (ör. "Samsung", "ODTÜ") |
 | Fotoğraf + tarif | Hepsi |
 
 ### Skor
 
 ```
-skor = w_dino·sim_dino + w_clip_img·sim_clip_img + w_clip_txt·sim_clip_txt + w_ocr·sim_ocr
+skor = 0,35·tarif + 0,30·ayrıntılar + 0,10·genel görünüm + 0,10·biçim + 0,15·yazı  −  renk ve kategori cezası
 ```
 
-- Her benzerlik önce `ranges` sınırlarıyla 0-1 arasına çekilir. Eksik sinyalin ağırlığı diğerlerine dağıtılır (tarif yoksa `w_clip_txt = 0`).
+- Her benzerlik önce `ranges` sınırlarıyla 0-1 arasına çekilir. Eksik sinyalin ağırlığı diğerlerine dağıtılır (tarif yoksa
+  yalnızca fotoğraf sayılır).
+- **Eşyayı bulma:** DINOv2 fotoğrafın tamamına bakar; kenarlara benzemeyen ve modelin dikkat ettiği parçalar eşyadır
+  (`embeddings/focus.py`). Karşılaştırmaya kırpılmış eşya girer, tarif ve biçim için zemini griye çevrilir. Böylece "mavi
+  ip" arkadaki mavi koltukla eşleşmez.
+- **Ayrıntılar:** İki fotoğraf, yarı yarıya üst üste binen 3×3 yakın planla karşılaştırılır; her parça karşıdaki en
+  benzeriyle eşlenir. İlan fotoğrafı yan ya da ters çekilmiş olabileceği için dört yöne de çevrilir.
+- **Tarif:** Eşyanın bütününe ve 5×5 yakın planından en çok uyana bakar, yakın plan iki kat sayılır.
+- **Tarifteki renk:** CLIP "yeşil ip" ile "mavi ip"i neredeyse aynı görüyor. Bu yüzden tarifteki her renk aynı söz
+  öbeğinde öteki temel renklerle de sorulur (`matching/colors.py`); söylenen renk eşyanın hiçbir yerinde öne çıkmıyorsa
+  puandan en fazla 0,15 düşülür (`color_penalty`).
 - **Tarih:** En erken kayıp tarihinden önce bulunan eşya karşılaştırılmaz.
 - **Kategori:** İlan ve eşya farklı kategoride kaydedildiyse skordan 0,10 düşülür; kategoriyi yanlış seçen kişinin eşyası
   gözden kaçmaz.
 - **Görevlinin araması:** Puanı 0,15'in altındaki eşyalar gösterilmez; seçilen kategoridekiler ve ilanın kendi
   kategorisindekiler ise puanı ne olursa olsun listelenir. İlandan arama önce ilanın kategorisini açar.
 - **Fotoğrafsız ilan:** Tarif en az 5 kelime olmalı (`min_description_words`), form neleri yazmak gerektiğini söyler.
-  Yapay sette elle yazılmış tariflerle denendi: ayırt eden bir iz anlatan 60 tarifin hepsinde doğru eşya ilk 3 adayın
-  içindeydi. "Çok sevdiğim bir kartlıktı, bulan haber versin" gibi uzun ama ayrıntısız tariflerde bu sayı 15'te 5-12'ye
-  düştü.
-- **Görevlinin yazısı:** Tarif, eşyanın fotoğrafından başka görevlinin yazdığı ad ve notla da karşılaştırılır
-  (`ranges.note`). Not tarife fotoğraftan daha çok benziyorsa ikisinin ortalaması alınır; ilgisiz bir not puanı düşürmez.
+  Yapay sette elle yazılmış tariflerle denendi: ayırt eden bir iz anlatan 45 tarifin hepsinde doğru eşya ilk 3 adayın
+  içindeydi, 42'sinde ilk sıradaydı. "Çok sevdiğim bir kartlıktı, bulan haber versin" gibi uzun ama ayrıntısız 15 tarifin
+  yalnızca 6'sında aday çıktı.
+- **Görevlinin notu:** Tarifin parçaları notun parçalarıyla da karşılaştırılır. Notta tarifteki bir ayrıntı varsa ("içinde
+  öğrenci kartı var") tarif puanı en fazla 0,20 artar (`note_bonus`); ilgisiz not puanı düşürmez. Eşyanın adı
+  karşılaştırılmaz: "Siyah kartlık" gibi genel bir ad, her siyah kartlığı öne çıkarıyordu.
 - **Kategori adı:** CLIP'e verilen tarifin sonuna kategori eklenir ("siyah, köşesi çizik, cüzdan / kartlık"); eşyanın ne
   olduğunu yazmayan kişinin tarifi de doğru türe bakar.
 - **Uzun tarif:** CLIP yaklaşık 40 kelimeden sonrasını görmediği için tarif 35 kelimelik, üst üste binen parçalara
@@ -125,7 +136,7 @@ Ters yön de çalışır: yeni ilan verildiğinde mevcut bulunan eşyalarla heme
 | `users` | Yalnızca görevliler: id, email (unique), name, password_hash, created_at |
 | `found_items` | id, created_by → users, title, category, description, location, found_at, image_path, status (`stored` / `returned`), created_at |
 | `lost_reports` | id, email, token (unique, ilanın gizli adresi; ilk 6 hanesi teslim kodu), description, category, location, lost_from, lost_to, image_path (boş olabilir), status (`open` / `matched` / `closed`), created_at |
-| `embeddings` | id, owner_type (`found` / `lost`), owner_id, kind (`clip_img` / `clip_txt` / `dino`), dim, vector (BLOB) |
+| `embeddings` | id, owner_type (`found` / `lost`), owner_id, kind (`clip_img`, `clip_tile`, `clip_cut`, `dino`, `clip_txt`, `clip_part`, `clip_color`; anlamları `scorer.py`'de), dim, vector (BLOB) |
 | `ocr_texts` | id, owner_type, owner_id, raw_text, clean_text, confidence |
 | `matches` | id, lost_report_id, found_item_id, score, breakdown (JSON), status (`suggested` / `confirmed` / `rejected` görevli eledi / `dropped` başka onay yüzünden düştü), created_at |
 | `notifications` | id, match_id, kind (`match_confirmed` / `match_cancelled`), sent_at, error |
@@ -140,9 +151,9 @@ kayip-esya-eslestirme/
 │   ├── images.py            # fotoğraf doğrulama, kaydetme, küçük kopya
 │   ├── db/                  # SQLAlchemy modelleri, oturum
 │   ├── auth/                # şifre hash, görevli hesapları, hatalı giriş sınırı
-│   ├── embeddings/          # clip_encoder.py, dino_encoder.py
+│   ├── embeddings/          # clip_encoder.py, dino_encoder.py, focus.py (eşyayı bulma, kırpma)
 │   ├── ocr/                 # reader.py, postprocess.py
-│   ├── matching/            # extractor.py, scorer.py, search.py, store.py, service.py
+│   ├── matching/            # extractor.py, colors.py, scorer.py, search.py, store.py, service.py, desk.py (görevlinin listeleri)
 │   ├── notify/              # mailer.py, service.py, e-posta şablonu
 │   └── web/                 # main.py, deps.py, routers/, templates/, static/, tailwind.css
 ├── scripts/                 # seed_demo.py, create_staff.py, evaluate.py
@@ -180,7 +191,6 @@ Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kay
 
 ### Kapsam dışı (zaman kalırsa)
 
-- YOLO ile eşyayı arka plandan kırpma
 - FAISS (kayıt sayısı küçük, NumPy yeterli)
 - Çoklu fotoğraf / eşya başına birden fazla görsel
 - Şifre sıfırlama, e-posta doğrulama
@@ -195,7 +205,9 @@ Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kay
 | İlan sahibi | `GET /lost/{token}/photo`, `/item` | İlan fotoğrafı; onay e-postası gidince eşyanın fotoğrafı |
 | İlan sahibi | `POST /lost/{token}/close`, `/delete` | İlanı kapat, kapalı ilanı sil |
 | Görevli | `GET/POST /login`, `POST /logout` | Giriş, çıkış |
-| Görevli | `GET /staff/matches` | Teslim bekleyenler ve ilan başına ilk 3 aday |
+| Görevli | `GET /staff` | Genel bakış: karar bekleyenler, teslim kodu, adayı çıkmayan ilanlar, depo |
+| Görevli | `GET /staff/matches` | İlan başına ilk 3 aday; `?report={id}` ilanın bulunduğu sayfayı açar |
+| Görevli | `GET /staff/handover` | Teslim koduyla eşya bulma (`?code=`), teslim bekleyenler |
 | Görevli | `POST /staff/matches/{id}/confirm`, `/reject` | "Bununla eşleştir", "Bu eşya değil" |
 | Görevli | `POST /staff/matches` | Aramada bulunan eşyayı ilanla eşleştir |
 | Görevli | `POST /staff/matches/{id}/undo`, `/mail` | Yanlış eşleştirmeyi geri al, e-postayı yeniden gönder |
@@ -218,7 +230,7 @@ Sıra önemli: önce listenin başındakiler bırakılır, çekirdek akış (kay
 
 ## 10. Başarı ölçütleri
 
-- Fotoğrafla aramada doğru eşya **ilk 5 sonuçta ≥ %80** (Recall@5). Yapay test setinde: ilk 3'te %100, ilk sırada %80.
-- Tarifle aramada başarı ölçülüp raporlanır. Yapay test setinde: ilk 3'te %100, ilk sırada %93.
+- Fotoğrafla aramada doğru eşya **ilk 5 sonuçta ≥ %80** (Recall@5). Yapay test setinde: ilk 3'te %100, ilk sırada %87.
+- Tarifle aramada başarı ölçülüp raporlanır. Yapay test setinde: ilk 3'te %100, ilk sırada %87; fotoğraf ve tarif birlikteyken %93.
 - Görevli eşleştirince ilan sahibine e-posta birkaç saniye içinde düşer.
 - `docker compose up` ile sıfır kurulumla çalışan demo.

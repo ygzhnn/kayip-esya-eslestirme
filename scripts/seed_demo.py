@@ -16,7 +16,7 @@ from lostfound.db.session import SessionLocal, init_db  # noqa: E402
 from lostfound.images import open_upload, save_image  # noqa: E402
 from lostfound.logging_setup import setup_logging  # noqa: E402
 from lostfound.matching.extractor import get_extractor  # noqa: E402
-from lostfound.matching.service import process_found_item, process_lost_report  # noqa: E402
+from lostfound.matching.service import process_record  # noqa: E402
 
 DATA = ROOT / "data" / "eval"
 
@@ -72,7 +72,7 @@ def main() -> None:
             )
             db.add(report)
             db.commit()
-            process_lost_report(db, report)
+            process_record(LostReport, report.id)
         ids = []
         for n, (key, (title, category, location)) in enumerate(ITEMS.items()):
             item = FoundItem(
@@ -87,7 +87,7 @@ def main() -> None:
             db.commit()
             ids.append(item.id)
     for item_id in ids:
-        process_found_item(item_id)
+        process_record(FoundItem, item_id)
     print(f"{len(ids)} eşya ve {len(REPORTS)} ilan eklendi. Görevli hesabı bu dosyanın başında.")
 
 

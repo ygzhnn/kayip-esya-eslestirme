@@ -1,50 +1,75 @@
 {% extends "base.html" %}
-{% import "macros.html" as ui with context %}
 {% block title %}Kayıp ilanınız{% endblock %}
 {% block content %}
 {% set r = report %}
 {% set url = "/lost/" ~ r.token %}
+{% set done = {"open": 2, "matched": 3}.get(status, 4 if item else 0) %}
 <div class="mx-auto max-w-3xl">
   <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-    <h1 class="text-3xl">Kayıp ilanınız</h1>
+    <h1 class="text-3xl sm:text-4xl">Kayıp ilanınız</h1>
     <a class="btn btn-plain" href="/lost/new">Yeni ilan ver</a>
   </div>
-  <article class="panel">
-    <div class="flex flex-wrap items-start gap-5">
-      {% if r.image_path %}<img class="size-28 rounded-xl object-cover" src="{{ url }}/photo?v={{ r.image_path[:8] }}&small=1" alt="İlan fotoğrafı">{% endif %}
-      <div class="min-w-56 flex-1">
-        <div class="flex flex-wrap items-center gap-2"><h2 class="text-xl">{{ r.category }}</h2>{{ ui.status(status) }}</div>
-        {% if r.description %}<p class="mt-1.5 leading-relaxed whitespace-pre-line">{{ r.description }}</p>{% endif %}
-        <p class="mt-1.5 text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}{% if r.lost_to != r.lost_from %} ile {{ r.lost_to|tarih }} arası{% endif %}</p>
-      </div>
-    </div>
+  <article class="overflow-hidden rounded-2xl bg-white">
     {% if status == "matched" %}
-      <div class="mt-6 rounded-lg bg-emerald-50 px-4 py-3 text-emerald-900">
-        <p class="wrap-anywhere"><strong>Görevli eşyanızı buldu.</strong> Bilgileri {{ r.email }} adresine de gönderdik. Kayıp eşya bürosunda bu teslim kodunu söyleyin:</p>
-        <p class="mt-1 font-display text-2xl font-bold tracking-wider">{{ r.pickup_code }}</p>
+      <div class="stub bg-signal px-8 py-8 text-center sm:px-12">
+        <p class="text-2xl font-bold">Görevli eşyanızı buldu.</p>
+        <p class="mx-auto mt-2 max-w-lg leading-relaxed wrap-anywhere">Bilgileri {{ r.email }} adresine de gönderdik. Kayıp eşya bürosunda bu teslim kodunu söyleyin:</p>
+        <p class="mt-4 text-5xl font-bold tracking-[0.14em] tabular-nums sm:text-6xl">{{ r.pickup_code }}</p>
       </div>
     {% elif status == "open" %}
-      <p class="mt-6 rounded-lg bg-mist px-4 py-3 wrap-anywhere"><strong>Eşleşme olursa e-posta ile bilgilendirileceksiniz.</strong> İletiyi {{ r.email }} adresine göndereceğiz.</p>
+      <div class="stub flex items-center gap-5 bg-signal px-8 py-7 sm:px-10">
+        <span class="hidden sm:block">{{ ui.icon("posta", "size-12") }}</span>
+        <p class="leading-relaxed wrap-anywhere"><strong class="block text-xl leading-snug sm:text-2xl">Eşleşme olursa e-posta ile bilgilendirileceksiniz.</strong> İletiyi {{ r.email }} adresine göndereceğiz.</p>
+      </div>
     {% elif item %}
-      <p class="mt-6 rounded-lg bg-mist px-4 py-3">Eşyanız teslim edildi.</p>
+      <div class="stub flex items-center gap-4 bg-go px-8 py-7 text-white sm:px-10">{{ ui.icon("tamam", "size-9") }}<p class="text-2xl font-bold">Eşyanız teslim edildi.</p></div>
+    {% else %}
+      <div class="stub bg-ink px-8 py-7 text-white sm:px-10"><p class="text-2xl font-bold">İlan kapandı.</p><p class="mt-1 text-white/80">Eşyanız artık aranmıyor.</p></div>
     {% endif %}
+
+    {% if done %}
+      <ol class="grid grid-cols-4 px-4 pt-6 text-center text-xs font-semibold sm:px-7 sm:text-sm">
+        {% for text in ("İlan alındı", "Aranıyor", "Teslime hazır", "Teslim edildi") %}
+          {% set reached = loop.index <= done %}
+          <li class="relative {{ '' if reached else 'text-soft' }}" {% if loop.index == done %}aria-current="step"{% endif %}>
+            {% if not loop.first %}<span class="absolute top-2.5 right-1/2 h-1 w-full {{ 'bg-ink' if reached else 'bg-line' }}"></span>{% endif %}
+            {% set current = loop.index == done and not loop.last %}
+            <span class="relative z-10 mx-auto mb-2 flex size-6 items-center justify-center rounded-full {{ 'border-[5px] border-ink bg-signal' if current else 'bg-ink text-signal' if reached else 'border-2 border-line bg-white' }}">{% if reached and not current %}{{ ui.icon("tamam", "size-3.5") }}{% endif %}</span>{{ text }}
+          </li>
+        {% endfor %}
+      </ol>
+    {% endif %}
+
     {% if item %}
-      <div class="mt-6 flex flex-wrap items-center gap-5">
-        <img class="size-40 rounded-xl object-cover" src="{{ url }}/item?v={{ item.image_path[:8] }}&small=1" alt="{{ item.title }}">
-        <div class="min-w-48 flex-1">
-          <h3 class="text-lg">{{ item.title }}</h3>
-          <p class="mt-1 text-sm text-soft">{{ item.location }}, {{ item.found_at|tarih }}</p>
+      <div class="mx-5 mt-7 grid gap-5 border-b border-line pb-7 sm:mx-7 sm:grid-cols-[13rem_1fr] sm:items-center">
+        <span class="frame aspect-square"><img class="photo" src="{{ url }}/item?v={{ item.image_path[:8] }}&small=1" alt="{{ item.title }}"></span>
+        <div>
+          <p class="text-sm font-semibold text-soft">Bulunan eşya</p>
+          <h3 class="mt-0.5 text-2xl">{{ item.title }}</h3>
+          <p class="mt-1.5 text-soft">{{ item.location }}, {{ item.found_at|gun }}</p>
         </div>
       </div>
     {% endif %}
+    <div class="grid grid-cols-[5.5rem_1fr] items-start gap-4 p-5 sm:grid-cols-[7rem_1fr] sm:gap-5 sm:p-7">
+      <span class="frame aspect-square">{% if r.image_path %}<img class="photo" src="{{ url }}/photo?v={{ r.image_path[:8] }}&small=1" alt="İlan fotoğrafı">{% else %}<span class="photo flex items-center justify-center bg-signal-soft">{{ ui.category_icon(r.category, "size-12 sm:size-14") }}</span>{% endif %}</span>
+      <div class="min-w-0">
+        <p class="text-sm font-semibold text-soft">Kaybettiğiniz eşya</p>
+        <h2 class="mt-0.5 text-xl">{{ r.category }}</h2>
+        {% if r.description %}<p class="mt-1.5 leading-relaxed whitespace-pre-line wrap-anywhere">{{ r.description }}</p>{% endif %}
+        <p class="mt-1.5 text-sm text-soft">{{ ui.when_where(r.location, r.lost_from, r.lost_to) }}</p>
+      </div>
+    </div>
   </article>
   <div class="mt-5 flex flex-wrap items-center justify-between gap-4">
-    <p class="min-w-56 flex-1 text-sm text-soft">Bu sayfayı yalnızca bağlantısını bilen açabilir.{% if r.status == "open" %} İlana sonra bakmak ya da onu kapatmak için adresini saklayın.{% endif %}</p>
-    {% if r.status == "open" %}
-      <form method="post" action="{{ url }}/close" data-confirm="İlan kapatılsın mı? Artık eşleşme aranmaz."><button class="btn btn-plain">İlanı kapat</button></form>
-    {% elif can_delete %}
-      <form method="post" action="{{ url }}/delete" data-confirm="İlan ve fotoğrafı tamamen silinsin mi? Bu işlem geri alınamaz."><button class="btn border border-line bg-white text-red-800 hover:border-red-800">Sil</button></form>
-    {% endif %}
+    <p class="min-w-56 flex-1 text-sm leading-relaxed text-soft">Bu sayfayı yalnızca bağlantısını bilen açabilir.{% if r.status == "open" %} İlana sonra bakmak ya da onu kapatmak için adresini saklayın.{% endif %}</p>
+    <div class="flex flex-wrap gap-2">
+      {% if r.status != "closed" %}<button class="btn btn-plain" type="button" data-copy hidden>{{ ui.icon("kopyala") }}<span>Bağlantıyı kopyala</span></button>{% endif %}
+      {% if r.status == "open" %}
+        <form method="post" action="{{ url }}/close" data-confirm="İlan kapatılsın mı? Artık eşleşme aranmaz."><button class="btn btn-plain">İlanı kapat</button></form>
+      {% elif can_delete %}
+        <form method="post" action="{{ url }}/delete" data-confirm="İlan ve fotoğrafı tamamen silinsin mi? Bu işlem geri alınamaz."><button class="btn btn-stop">Sil</button></form>
+      {% endif %}
+    </div>
   </div>
 </div>
 {% endblock %}

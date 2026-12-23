@@ -6,6 +6,7 @@ from sqlalchemy import select
 from lostfound.config import get_scoring_config
 from lostfound.db.models import Embedding, FoundItem, LostReport, Match
 from lostfound.matching import service
+from lostfound.web.routers import staff as staff_routes
 from tests.conftest import add_item, add_report, statuses
 
 
@@ -27,7 +28,7 @@ def test_search_result_is_matched_with_a_report(staff, visitor, db, outbox, no_c
     assert "İlanları gör" in staff.get("/staff/matches").text
 
     page = staff.get("/staff/search?report=1").text
-    assert ">ali@example.com</p>" in page and page.count(">Bununla eşleştir<") == 2
+    assert "ali@example.com</p>" in page and page.count(">Bununla eşleştir<") == 2
     assert page.count('name="report_id" value="1"') == 2  # hem arama hem eşleştirme formunda
     assert "Turkuaz matara" not in visitor.get(url).text
 
@@ -125,7 +126,7 @@ def test_search_keeps_the_report_when_repeated(staff, outbox, no_candidates):
     add_report()
     add_item(staff, title="Yeşil matara"), add_item(staff, "mavi", title="Mavi matara")
     page = staff.post("/staff/search", data={"report_id": 1, "description": "mavi"}).text
-    assert ">ali@example.com</p>" in page and page.index("Mavi matara") < page.index("Yeşil matara")
+    assert "ali@example.com</p>" in page and page.index("Mavi matara") < page.index("Yeşil matara")
     page = staff.post("/staff/search", data={"report_id": 1}).text  # boş form ilanın kendisiyle arar
     assert page.index("Yeşil matara") < page.index("Mavi matara")
 
@@ -142,10 +143,11 @@ def test_free_search_offers_only_open_reports(staff, outbox, no_candidates):
 def test_report_waiting_for_models(staff, db, outbox, monkeypatch):
     add_item(staff)
     with monkeypatch.context() as m:
-        m.setattr(service, "can_extract", lambda: False)
+        for module in (service, staff_routes):
+            m.setattr(module, "can_extract", lambda: False)
         add_report()
-    r = staff.get("/staff/search?report=1")
-    assert r.status_code == 503 and "hâlâ yükleniyor" in r.text and ">ali@example.com</p>" in r.text
+        r = staff.get("/staff/search?report=1")
+    assert r.status_code == 503 and "hâlâ yükleniyor" in r.text and "ali@example.com</p>" in r.text
     # görevli yine de eşleştirebilir, sonradan işlenince yeni aday çıkmaz
     assert pair(staff, 1, 1).status_code == 200
     service.process_pending()

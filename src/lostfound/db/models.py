@@ -84,7 +84,7 @@ class Embedding(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     owner_type: Mapped[str] = mapped_column(String(5))  # found / lost
     owner_id: Mapped[int]
-    kind: Mapped[str] = mapped_column(String(10))  # clip_img / clip_txt / dino
+    kind: Mapped[str] = mapped_column(String(10))  # Features'taki vektör alanının adı
     dim: Mapped[int]
     vector: Mapped[bytes] = mapped_column(LargeBinary)
 

@@ -1,43 +1,66 @@
+{% import "macros.html" as ui with context %}
 <!doctype html>
 <html lang="tr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="{{ '#171614' if user else '#ffcf0a' }}">
   <title>{% block title %}Kayıp Eşya{% endblock %}</title>
-  <link rel="icon" href="/static/icon.svg">
-  {% for font in ("instrument-sans", "bricolage-grotesque") %}{% for part in ("latin", "latin-ext") %}
-  <link rel="preload" href="/static/fonts/{{ font }}-{{ part }}.woff2" as="font" type="font/woff2" crossorigin>
-  {% endfor %}{% endfor %}
+  <link rel="icon" href="{{ static_url('icon.svg') }}">
+  {% for part in ("latin", "latin-ext") %}<link rel="preload" href="/static/fonts/instrument-sans-{{ part }}.woff2" as="font" type="font/woff2" crossorigin>
+  {% endfor %}
   <link rel="stylesheet" href="{{ static_url('app.css') }}">
   <script src="{{ static_url('app.js') }}" defer></script>
 </head>
-<body class="flex min-h-screen flex-col bg-mist font-sans text-ink antialiased">
-  <header class="border-b border-line bg-white">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 sm:gap-x-6 sm:px-6">
-      <a href="/" class="flex items-center gap-2 font-display text-lg font-bold">
-        <img src="/static/icon.svg" alt="" class="size-7">Kayıp Eşya
-      </a>
-      {% if user %}
-        {% set links = [("/staff/matches", "Eşleşmeler"), ("/staff/found", "Eşyalar"), ("/staff/reports", "İlanlar"), ("/staff/search", "Ara")] %}
-        <nav class="order-last -mx-3 flex w-full overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">
-          {% for url, text in links %}
-            <a class="nav" href="{{ url }}" {% if request.url.path == url %}aria-current="page"{% endif %}>{{ text }}</a>
+<body class="flex min-h-screen flex-col bg-field font-sans text-ink antialiased">
+  {% if user %}
+    {% set path = request.url.path %}
+    {% set links = [("/staff", "genel", "Genel bakış"), ("/staff/matches", "eslesme", "Eşleşmeler"), ("/staff/handover", "teslim", "Teslim"), ("/staff/found", "depo", "Eşyalar"), ("/staff/reports", "ilan", "İlanlar")] %}
+    <header class="bg-ink text-white">
+      <div class="mx-auto flex max-w-7xl items-center gap-x-2 px-4 py-2.5 sm:px-6">
+        <a href="/staff" class="flex items-center gap-2.5 font-bold" aria-label="Genel bakış"><img src="{{ static_url('icon.svg') }}" alt="" class="size-8"><span class="hidden sm:inline lg:hidden xl:inline">Kayıp Eşya</span></a>
+        <nav class="mx-auto hidden gap-1 lg:flex xl:ml-8 xl:mr-auto" aria-label="Görevli sayfaları">
+          {% for url, icon, text in links %}
+            <a class="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-semibold text-white/75 hover:text-white aria-[current=page]:bg-signal aria-[current=page]:text-ink" href="{{ url }}" {% if path == url %}aria-current="page"{% endif %}>{{ ui.icon(icon) }}{{ text }}{% if waiting and waiting.get(url) %}<span class="rounded-full px-1.5 text-sm tabular-nums {{ 'bg-ink text-white' if path == url else 'bg-signal text-ink' }}">{{ waiting[url] }}</span>{% endif %}</a>
           {% endfor %}
         </nav>
-        <div class="ml-auto flex items-center gap-4">
-          <span class="hidden text-soft md:inline">{{ user.name }}</span>
-          <form method="post" action="/logout"><button class="font-medium text-soft hover:text-ink">Çıkış</button></form>
+        <div class="ml-auto flex items-center gap-1 sm:gap-2 lg:ml-0">
+          <a class="btn px-3 text-white hover:bg-white/15" href="/staff/search">{{ ui.icon("ara") }}<span class="max-sm:sr-only lg:max-xl:sr-only">Depoda ara</span></a>
+          <a class="btn btn-signal px-3 sm:px-4" href="/staff/found/new">{{ ui.icon("ekle") }}<span class="max-sm:sr-only">Eşya kaydet</span></a>
+          <form method="post" action="/logout"><button class="btn px-3 text-white/75 hover:text-white" title="{{ user.name }}, çıkış yap">{{ ui.icon("cikis") }}<span class="max-2xl:sr-only">Çıkış</span></button></form>
         </div>
-      {% else %}
-        <a class="nav ml-auto" href="/login" {% if request.url.path == "/login" %}aria-current="page"{% endif %}>Görevli girişi</a>
-      {% endif %}
-    </div>
-  </header>
+      </div>
+    </header>
+    <nav class="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Görevli sayfaları">
+      {% for url, icon, text in links %}
+        <a class="relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold text-soft aria-[current=page]:bg-signal aria-[current=page]:text-ink" href="{{ url }}" {% if path == url %}aria-current="page"{% endif %}>{{ ui.icon(icon) }}{{ text }}{% if waiting and waiting.get(url) %}<span class="absolute top-1 left-1/2 ml-2 rounded-full bg-ink px-1.5 text-white tabular-nums">{{ waiting[url] }}</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+  {% else %}
+    <header class="bg-signal">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <a href="/" class="flex items-center gap-2 text-lg font-bold"><svg class="size-8" viewBox="0 0 32 32" aria-hidden="true"><use href="{{ static_url('icon.svg') }}#etiket"/></svg>Kayıp Eşya</a>
+        <a class="btn px-3 hover:bg-ink/10" href="/login" {% if request.url.path == "/login" %}aria-current="page"{% endif %}>Görevli girişi</a>
+      </div>
+    </header>
+  {% endif %}
 
-  <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
-    {% if flash %}<p role="status" class="mb-6 rounded-lg bg-pine px-4 py-3 text-white">{{ flash }}</p>{% endif %}
-    {% if error %}<p role="alert" class="mb-6 rounded-lg bg-red-50 px-4 py-3 text-red-800">{{ error }}</p>{% endif %}
+  {% block page %}
+  <main class="mx-auto w-full flex-1 px-4 py-7 sm:px-6 sm:py-10 {{ 'max-w-7xl max-lg:pb-24' if user else 'max-w-6xl' }}">
+    {{ ui.notices(flash, error) }}
     {% block content %}{% endblock %}
   </main>
+  {% endblock %}
+
+  {# geri dönüşü zor işler önce sorulur, app.js #}
+  <dialog class="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl bg-white p-6 text-ink backdrop:bg-ink/60 sm:p-8" aria-labelledby="soru">
+    <form method="dialog">
+      <p id="soru" class="text-lg leading-relaxed font-semibold whitespace-pre-line wrap-anywhere"></p>
+      <div class="mt-7 flex flex-wrap justify-end gap-2.5">
+        <button class="btn btn-plain max-sm:flex-1" value="">Vazgeç</button>
+        <button class="btn btn-main max-sm:flex-1" value="evet"></button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

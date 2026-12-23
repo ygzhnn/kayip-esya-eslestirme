@@ -1,33 +1,40 @@
 {% extends "base.html" %}
-{% import "macros.html" as ui with context %}
 {% block title %}Kayıp ilanları{% endblock %}
 {% block content %}
-<h1 class="mb-6 text-3xl">Kayıp ilanları</h1>
-{% if not rows %}{{ ui.empty("Henüz ilan yok", "Eşyasını kaybeden biri ilan verdiğinde burada listelenir.") }}{% else %}
-<ul class="divide-y divide-line rounded-2xl bg-white px-5">
+<div class="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+  <h1 class="text-3xl sm:text-4xl">Kayıp ilanları</h1>
+  {{ ui.tabs([("open", "Aranıyor", counts.get("open", 0)), ("matched", "Bulundu", counts.get("matched", 0)), ("closed", "Kapandı", counts.get("closed", 0)), ("all", "Hepsi", counts.values()|sum)], status) }}
+</div>
+{% if not counts %}{{ ui.empty("Henüz ilan yok", "Eşyasını kaybeden biri ilan verdiğinde burada listelenir.", symbol="ilan") }}
+{% elif not rows %}{{ ui.empty("Bu durumda ilan yok", "Diğer ilanları yukarıdaki sekmelerden görebilirsiniz.", symbol="ilan") }}{% endif %}
+<ul class="space-y-3">
   {% for r in rows %}
     {% set rejected = r.matches|selectattr("status", "equalto", "rejected")|list|length %}
     {% set waiting = r.matches|selectattr("status", "equalto", "suggested")|list|length %}
-    <li class="flex flex-wrap items-start gap-4 py-5">
-      {% if r.image_path %}<img class="size-20 rounded-lg object-cover" src="{{ photo_url(r) }}" alt="İlan fotoğrafı">{% else %}<div class="flex size-20 items-center justify-center rounded-lg bg-mist text-center text-xs text-soft">Fotoğraf yok</div>{% endif %}
+    <li class="flex flex-wrap items-start gap-x-6 gap-y-4 rounded-2xl bg-white p-4 sm:p-5">
+      {% if r.image_path %}<a class="frame size-24 shrink-0 sm:size-28" href="{{ photo_url(r, false) }}" target="_blank" title="Büyük göster">{{ ui.report_photo(r) }}</a>{% else %}<span class="frame size-24 shrink-0 sm:size-28">{{ ui.report_photo(r, "size-12") }}</span>{% endif %}
       <div class="min-w-48 flex-1">
-        <div class="flex flex-wrap items-center gap-2"><h2 class="text-lg">{{ r.category }}</h2>{{ ui.status(r.status) }}</div>
-        {% if r.description %}<p class="mt-1 max-w-3xl leading-relaxed whitespace-pre-line">{{ r.description }}</p>{% endif %}
-        <p class="mt-1 text-sm text-soft wrap-anywhere">{{ r.email }}</p>
-        {% if r.status == "open" %}
-          <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-pine">
-            {% if waiting %}<a class="underline underline-offset-4" href="/staff/matches">{{ waiting }} aday karar bekliyor</a>{% else %}<span class="font-normal text-soft">Aday yok</span>{% endif %}
-            <a class="underline underline-offset-4" href="/staff/search?report={{ r.id }}">Depoda ara</a>
-            {% if rejected %}<form method="post" action="/staff/reports/{{ r.id }}/restore"><button class="underline underline-offset-4">Elenen {{ rejected }} adayı geri getir</button></form>{% endif %}
-            <form method="post" action="/staff/reports/{{ r.id }}/close" data-confirm="{{ r.email }} adresinin ilanı kapatılsın mı? Artık eşleşme aranmaz."><button class="underline underline-offset-4">İlanı kapat</button></form>
-          </div>
-        {% elif can_delete(r) %}
-          <form method="post" action="/staff/reports/{{ r.id }}/delete" class="mt-2 text-sm font-semibold text-red-800" data-confirm="İlan ve fotoğrafı tamamen silinsin mi? Bu işlem geri alınamaz."><button class="underline underline-offset-4">Sil</button></form>
-        {% endif %}
+        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1"><h2 class="text-lg">{{ r.category }}</h2>{% if status != r.status %}{{ ui.status(r.status) }}{% endif %}</div>
+        {% if r.description %}<p class="mt-1 max-w-3xl leading-relaxed whitespace-pre-line wrap-anywhere">{{ r.description }}</p>{% endif %}
+        <p class="mt-1 text-sm text-soft">{{ ui.when_where(r.location, r.lost_from, r.lost_to) }}</p>
+        <p class="text-sm text-soft wrap-anywhere">{{ r.email }}</p>
       </div>
-      <p class="text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}</p>
+      {% if r.status == "open" %}
+        <div class="flex w-full flex-col gap-2 sm:w-52">
+          {% if waiting %}<a class="btn btn-signal" href="/staff/matches?report={{ r.id }}#ilan-{{ r.id }}">{{ waiting }} aday karar bekliyor</a>{% else %}<p class="text-center text-sm text-soft">Aday yok</p>{% endif %}
+          <a class="btn btn-plain" href="/staff/search?report={{ r.id }}">{{ ui.icon("ara") }}Depoda ara</a>
+          <div class="flex flex-wrap justify-center gap-x-5 text-sm">
+            {% if rejected %}<form method="post" action="/staff/reports/{{ r.id }}/restore"><button class="link min-h-9">Elenen {{ rejected }} adayı geri getir</button></form>{% endif %}
+            <form method="post" action="/staff/reports/{{ r.id }}/close" data-confirm="{{ r.email }} adresinin ilanı kapatılsın mı? Artık eşleşme aranmaz."><button class="link min-h-9">İlanı kapat</button></form>
+          </div>
+        </div>
+      {% elif r.status == "matched" %}
+        <a class="btn btn-plain w-full sm:w-52" href="/staff/handover">{{ ui.icon("teslim") }}Teslime git</a>
+      {% elif can_delete(r) %}
+        <form class="w-full sm:w-auto" method="post" action="/staff/reports/{{ r.id }}/delete" data-confirm="İlan ve fotoğrafı tamamen silinsin mi? Bu işlem geri alınamaz."><button class="btn btn-stop w-full">Sil</button></form>
+      {% endif %}
     </li>
   {% endfor %}
 </ul>
-{{ ui.pager(page, pages) }}{% endif %}
+{{ ui.pager(page, pages) }}
 {% endblock %}

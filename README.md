@@ -6,7 +6,7 @@ ilanı eşyalarla görsel ve anlamsal benzerliğe göre otomatik karşılaştır
 çıkmazsa görevli depoda kendisi arayıp eşyayı ilanla eşleştirebilir. Görevli eşleştirince ilan sahibine e-posta gider.
 İlan sahibi adayları göremez; böylece başkasının eşyasını görüp sahiplenemez.
 
-![Görevlinin Eşleşmeler sayfası: solda kayıp cüzdan ilanı, yanında benzerlik puanlarıyla üç aday](docs/images/matches.jpg)
+![Ana sayfa: "Kaybettiğiniz eşya bizde olabilir" yazısı, askıda asılı etiketli eşyalar ve Kayıp ilanı ver düğmesi](docs/images/landing.jpg)
 
 Teknolojiler: OpenCLIP, DINOv2, EasyOCR, SQLite, FastAPI, Docker.
 
@@ -32,20 +32,32 @@ bulunan eşya ancak o zaman görünür. E-postadaki teslim kodu, eşya alınırk
 
 ### Görevli
 
-Giriş yalnızca görevli içindir. Görevli, en üstteki ekranda ilanın yanında en benzer üç eşyayı görür ve doğru olanı
-seçer. Puanların anlamı:
+Giriş yalnızca görevli içindir. Genel bakış günün işini gösterir: karar bekleyen ilanlar, eşyasını almaya gelen kişinin
+teslim kodu, adayı çıkmayan ilanlar ve depoda ne olduğu.
 
-| Puan | Neyi karşılaştırır | Model |
+![Genel bakış: karar bekleyen üç ilan, teslim kodu alanı, adayı çıkmayan ilan, kategorilere göre depo ve son kaydedilenler](docs/images/home.jpg)
+
+Eşleşmeler sayfasında ilan solda, en benzer en fazla üç eşya sağında durur; görevli doğru olanı seçer. Adaylar birbirine
+çok benziyorsa sayfa uyarır.
+
+![Eşleşmeler sayfası: solda kayıp matara ilanı, yanında iki aday ve neyin ne kadar benzediği](docs/images/matches.jpg)
+
+Eşya önce fotoğrafta bulunur ve zemininden ayrılır, arkadaki koltuk ya da masa sonucu etkilemesin. Puanın yanında neyin
+benzediği de yazar:
+
+| Satır | Neyi karşılaştırır | Model |
 |---|---|---|
-| Görünüm | İki fotoğraftaki renk, biçim ve desen | DINOv2 |
-| Genel benzerlik | İki fotoğraftaki eşyanın türü ve genel hâli | OpenCLIP |
-| Tarif | Yazılı tarif ile bulunan eşyanın fotoğrafı ve görevlinin yazdığı ad, not | OpenCLIP |
+| Tarif | Yazılı tarif ile bulunan eşyanın fotoğrafı ve görevlinin notu | OpenCLIP |
+| Tarifteki renk | Tarifte söylenen renk eşyada var mı; "yeşil ipi var" denen çantanın ipi maviyse puan düşer | OpenCLIP |
+| Ayrıntılar | İki fotoğraftaki eşyanın yakın planları: işaret, çıkartma, dikiş | OpenCLIP |
+| Genel görünüm | İki fotoğraftaki eşyanın bütünü | OpenCLIP |
+| Biçim | İki fotoğraftaki eşyanın biçimi ve dokusu | DINOv2 |
 | Üzerindeki yazı | Eşyada okunan yazı ile ilandaki yazı ve tarif | EasyOCR |
 
-Aday çıkmazsa ya da hiçbiri doğru değilse ilan için depoda arar. Son kararı puan değil görevli verir: aşağıdaki
-ilanda tarif edilen çizik, puanı ikinci sırada olan kartlıkta.
+Aday çıkmazsa ya da hiçbiri doğru değilse görevli ilan için depoda arar. Son kararı puan değil görevli verir: aşağıda ilk
+iki kartlığın puanı neredeyse aynı, ilanda yazan çizik yalnızca birinde var.
 
-![İlan için eşya arama sayfası: tarifle verilmiş kartlık ilanı ve en benzer üç eşya](docs/images/search.jpg)
+![İlan için depoda arama: tarifle verilmiş kartlık ilanı ve en benzer üç eşya](docs/images/search.jpg)
 
 Ekranlardaki isim ve adresler uydurma, eşya fotoğrafları yapaydır.
 
@@ -128,11 +140,12 @@ Sayfaların CSS'i derlenmiş hâlde repodadır (`static/app.css`). Şablonda yen
 
 | Arama | İlk sırada | İlk 3'te |
 |---|---|---|
-| Fotoğraf | %80 | %100 |
-| Tarif | %93 | %100 |
-| Fotoğraf + tarif | %80 | %100 |
+| Fotoğraf | %87 | %100 |
+| Tarif | %87 | %100 |
+| Fotoğraf + tarif | %93 | %100 |
 
-Docker'da, ekran kartı olmadan (8 çekirdek) bir ilan 1-1,5 saniyede işlenir; 2000 eşya içinde arama 50 ms sürer.
+Docker'da, ekran kartı olmadan (8 çekirdek) fotoğraflı ilan yaklaşık 3 saniyede, yalnızca tarifli ilan yarım saniyede
+işlenir; 2000 eşyayla karşılaştırma 80 ms sürer.
 
 Ölçümü tekrarlamak için:
 
@@ -143,8 +156,9 @@ python scripts/evaluate.py --compare-clip
 Test seti `data/eval/` altında durur (git'e girmez): `fotograflar/01_a.jpg` sahibinin fotoğrafı, `01_b.jpg` aynı
 eşyanın bulunmuş hâli; `tarifler.csv` tarifler, `test.csv` birbirine benzeyen eşya çiftleri.
 
-Model, OCR ayarı ya da çıkarma kodu değişirse eski kayıtlar kendiliğinden yenilenmez. Veritabanındaki `embeddings` ve
-`ocr_texts` tabloları boşaltılıp uygulama yeniden başlatılınca açık kayıtlar baştan işlenir.
+Aralık 2026'daki ilk sürümden kalan kayıtlar, yeni sürümün ilk açılışında yeniden işlenir; kayıt başına iki üç saniye
+sürer, verilmiş kararlar değişmez. Bundan sonra model, OCR ayarı ya da çıkarma kodu değişirse veritabanındaki `embeddings`
+ve `ocr_texts` tablolarını boşaltıp uygulamayı yeniden başlatmak gerekir.
 
 ## Klasörler
 
@@ -155,4 +169,4 @@ Model, OCR ayarı ya da çıkarma kodu değişirse eski kayıtlar kendiliğinden
 | `scripts/` | Görevli hesabı, demo verisi ve değerlendirme |
 | `tests/` | Testler |
 | `data/` | Veritabanı ve yüklenen görseller (git'e girmez) |
-| `docs/` | Proje planı ve ekran görüntüleri |
+| `docs/` | Proje planı, elle test rehberi ve görseller |

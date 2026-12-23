@@ -3,6 +3,7 @@
 import argparse
 import csv
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -11,13 +12,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from lostfound.embeddings.clip_encoder import ClipEncoder  # noqa: E402
-from lostfound.embeddings.dino_encoder import DinoEncoder  # noqa: E402
 from lostfound.images import open_upload  # noqa: E402
-from lostfound.matching.extractor import describe  # noqa: E402
-from lostfound.matching.scorer import Features, score_pair  # noqa: E402
+from lostfound.matching.extractor import Extractor  # noqa: E402
+from lostfound.matching.scorer import compare, score_pair  # noqa: E402
 from lostfound.ocr.postprocess import text_similarity  # noqa: E402
-from lostfound.ocr.reader import OcrReader  # noqa: E402
 from seed_demo import ITEMS  # noqa: E402
+
+SIGNALS = {
+    "clip_tile": "Yakın plan (CLIP)",
+    "clip_img": "Genel görünüm (CLIP)",
+    "dino": "Biçim (DINOv2)",
+    "clip_txt": "Tarif (CLIP)",
+}
 
 
 def read_csv(path: Path) -> list[dict]:
@@ -25,10 +31,9 @@ def read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def staff_text(row: dict) -> tuple[str, str]:
-    """Görevlinin yazdığı eşya adı ve seçtiği kategori; demo listesinde olmayan eşyada setteki kategori adı."""
-    title, category, _ = ITEMS.get(row["id"], (row["kategori"], "", ""))
-    return title, category
+def staff_category(row: dict) -> str:
+    """Görevlinin seçeceği kategori; demo listesinde olmayan eşyada boş."""
+    return ITEMS[row["id"]][1] if row["id"] in ITEMS else ""
 
 
 def ranks(sim: np.ndarray) -> np.ndarray:
@@ -84,35 +89,25 @@ def main() -> None:
     owner = [open_upload((args.data / r["sahip"]).read_bytes()) for r in rows]
     found = [open_upload((args.data / r["bulunan"]).read_bytes()) for r in rows]
 
-    dino, clip, ocr = DinoEncoder(), ClipEncoder(), OcrReader()
-    clip_owner, clip_found, clip_text = clip.encode_images(owner), clip.encode_images(found), clip.encode_texts(texts)
-    dino_owner, dino_found = dino.encode_images(owner), dino.encode_images(found)
-    ocr_owner, ocr_found = [ocr.read(im) for im in owner], [ocr.read(im) for im in found]
-    sims = {
-        "DINOv2 foto-foto": dino_owner @ dino_found.T,
-        "CLIP foto-foto": clip_owner @ clip_found.T,
-        "CLIP tarif-foto": clip_text @ clip_found.T,
-    }
+    extractor = Extractor()
+    kinds = [staff_category(r) for r in rows]
+    items = [extractor.extract(im, "", kind, stored=True) for im, kind in zip(found, kinds)]
+    queries = [extractor.extract(im, text, kind) for im, text, kind in zip(owner, texts, kinds)]
+    signals = [[compare(q, item) for item in items] for q in queries]
+    sims = {label: np.array([[s[name] for s in row] for row in signals]) for name, label in SIGNALS.items()}
 
-    n = len(rows)
-    staff = [staff_text(r) for r in rows]
-    titles = [clip.encode_texts(describe(title, category)) for title, category in staff]
-    items = [
-        Features(clip_img=clip_found[i], clip_txt=titles[i], dino=dino_found[i], ocr_text=ocr_found[i].text)
-        for i in range(n)
-    ]
-    photo = [dict(clip_img=clip_owner[i], dino=dino_owner[i], ocr_text=ocr_owner[i].text) for i in range(n)]
-    text = [dict(clip_txt=clip.encode_texts(describe(t, s[1])), description=t) for t, s in zip(texts, staff)]
-    queries = {
-        "SKOR foto": [Features(**p) for p in photo],
-        "SKOR tarif": [Features(**t) for t in text],
-        "SKOR foto + tarif": [Features(**p, **t) for p, t in zip(photo, text)],
+    only = {
+        "SKOR foto": [replace(q, clip_txt=None, clip_part=None, clip_color=None, description="") for q in queries],
+        "SKOR tarif": [replace(q, clip_img=None, clip_tile=None, dino=None, ocr_text="") for q in queries],
+        "SKOR foto + tarif": queries,
     }
-    fused = {k: np.array([[score_pair(q, it)[0] for it in items] for q in qs]) for k, qs in queries.items()}
+    fused = {k: np.array([[score_pair(q, item)[0] for item in items] for q in qs]) for k, qs in only.items()}
     sims |= fused
     if args.compare_clip:
+        # iki model de eşyayı aramadan, fotoğrafın bütününe bakar
         eng = ClipEncoder("ViT-B-32", "laion2b_s34b_b79k")
-        sims["CLIP (İng.) tarif-foto"] = eng.encode_texts(texts) @ eng.encode_images(found).T
+        for label, model in (("CLIP çok dilli, tarif", extractor.clip), ("CLIP İngilizce, tarif", eng)):
+            sims[label] = model.encode_texts(texts) @ model.encode_images(found).T
 
     print(f"\n{len(rows)} eşya, rastgele R@1 = {1 / len(rows):.2f}\n")
     for name, sim in sims.items():
@@ -127,12 +122,12 @@ def main() -> None:
         report_threshold(sim)
 
     print("\nOCR")
-    for r, ra, rb in zip(rows, ocr_owner, ocr_found):
-        if r["ocr_metin"] or ra.text or rb.text:
-            s = text_similarity(rb.text, r["tarif"], enough=1)
+    for r, a, b in zip(rows, queries, items):
+        if r["ocr_metin"] or a.ocr_text or b.ocr_text:
+            s = text_similarity(b.ocr_text, r["tarif"], enough=1)
             print(
-                f"{r['id']} beklenen={r['ocr_metin'] or '-':<6} a={ra.text or '-'} ({ra.confidence:.2f})  "
-                f"b={rb.text or '-'} ({rb.confidence:.2f})  tarifle={'-' if s is None else f'{s:.2f}'}"
+                f"{r['id']} beklenen={r['ocr_metin'] or '-':<6} a={a.ocr_text or '-'} ({a.ocr_confidence:.2f})  "
+                f"b={b.ocr_text or '-'} ({b.ocr_confidence:.2f})  tarifle={'-' if s is None else f'{s:.2f}'}"
             )
 
 

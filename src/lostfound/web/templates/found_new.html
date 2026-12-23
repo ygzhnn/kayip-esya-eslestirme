@@ -1,22 +1,24 @@
 {% extends "base.html" %}
-{% import "macros.html" as ui with context %}
 {% block title %}Eşya kaydet{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-4xl">
-  <h1 class="text-3xl">Bulunan eşyayı kaydet</h1>
-  <p class="mt-2 mb-6 text-soft">Kaydettiğinizde açık ilanlarla karşılaştırılır, benzerler Eşleşmeler sayfasına düşer.</p>
-  <form method="post" enctype="multipart/form-data" class="panel grid gap-7 md:grid-cols-2" data-busy="Kaydediliyor…">
-    <div class="space-y-5">
-      {{ ui.photo_input(true) }}
-      <p class="text-sm text-soft">Eşya kareyi doldursun, varsa yazısı okunsun.</p>
-      <div><label class="label" for="description">Not <span class="font-normal text-soft">(isteğe bağlı, yalnızca görevli görür)</span></label><textarea class="field" id="description" name="description" rows="3" maxlength="1000" placeholder="Markası, üzerindeki yazı, çizikler">{{ form.description }}</textarea><p class="mt-1.5 text-sm text-soft">İlanlardaki tarif, buraya yazdıklarınızla da karşılaştırılır.</p></div>
+<div class="mx-auto max-w-5xl">
+  <h1 class="text-3xl sm:text-4xl">Bulunan eşyayı kaydet</h1>
+  <p class="mt-2 mb-7 max-w-2xl text-lg text-soft">Kaydettiğinizde açık ilanlarla karşılaştırılır, benzerler Eşleşmeler sayfasına düşer.</p>
+  <form method="post" enctype="multipart/form-data" class="sheet grid gap-x-8 gap-y-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" data-busy="Kaydediliyor…">
+    <div class="flex flex-col">
+      <p class="label">Fotoğraf</p>
+      {{ ui.photo_input(true, ratio="aspect-square md:aspect-auto md:flex-1") }}
+      <p class="hint">Eşya kareyi doldursun, varsa yazısı okunsun.</p>
     </div>
-    <div class="flex flex-col gap-5">
+    <div class="flex flex-col gap-6">
+      {{ ui.category_picker(form.category) }}
       <div><label class="label" for="title">Eşya adı</label><input class="field" id="title" name="title" maxlength="100" value="{{ form.title }}" placeholder="Siyah cüzdan" required></div>
-      <div>{{ ui.category_select(form.category) }}</div>
-      <div><label class="label" for="location">Bulunduğu yer</label><input class="field" id="location" name="location" maxlength="150" value="{{ form.location }}" placeholder="Kafeterya, giriş kat" required></div>
-      <div><label class="label" for="found_at">Bulunma tarihi</label><input class="field" id="found_at" name="found_at" type="date" max="{{ today() }}" value="{{ form.found_at or today() }}" required></div>
-      <button class="btn btn-main mt-auto">Eşyayı kaydet</button>
+      <div class="grid gap-x-4 gap-y-6 sm:grid-cols-[minmax(0,1fr)_11rem]">
+        <div><label class="label" for="location">Bulunduğu yer</label><input class="field" id="location" name="location" maxlength="150" value="{{ form.location }}" placeholder="Kafeterya, giriş kat" required></div>
+        <div><label class="label" for="found_at">Bulunma tarihi</label><input class="field" id="found_at" name="found_at" type="date" max="{{ today() }}" value="{{ form.found_at or today() }}" required></div>
+      </div>
+      <div><label class="label" for="description">Not <span class="font-normal text-soft">(isteğe bağlı, yalnızca görevli görür)</span></label><textarea class="field" id="description" name="description" rows="3" maxlength="1000" placeholder="İçinde öğrenci kartı var, arkası çizik">{{ form.description }}</textarea><p class="hint">Fotoğrafta görünmeyen ayrıntıları yazın, ilanlardaki tarifle karşılaştırılır.</p></div>
+      <button class="btn btn-main min-h-12">Eşyayı kaydet</button>
     </div>
   </form>
 </div>

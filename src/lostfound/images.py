@@ -11,7 +11,8 @@ MAX_BYTES = 10 * 1024 * 1024
 MAX_SIDE = 1600
 MIN_SIDE = 50  # çizgi gibi ince görseller OCR'ı bozuyor
 MAX_PIXELS = 50_000_000  # küçük dosya da açılınca belleği doldurabilir
-SMALL_SIDE = 560  # listelerde ve e-postada kullanılan kopya
+SMALL_SIDE = 560  # e-postada ve işlenmemiş kayıtlarda kullanılan kopya
+ITEM_SIDE = 800  # eşyaya yakınlaştırılmış kopya
 
 
 class ImageError(ValueError):
@@ -57,23 +58,46 @@ def load_saved(name: str) -> Image.Image:
         return img.convert("RGB")
 
 
-def _small_path(name: str) -> Path:
-    return get_settings().image_path / "small" / name
+def _copy_path(folder: str, name: str) -> Path:
+    return get_settings().image_path / folder / name
+
+
+def _save_copy(img: Image.Image, path: Path, side: int) -> None:
+    img.thumbnail((side, side))
+    path.parent.mkdir(exist_ok=True)
+    part = path.with_name(f"{uuid.uuid4().hex}.part")
+    img.save(part, "JPEG", quality=85)
+    os.replace(part, path)  # yarım dosya kimseye gönderilmesin
 
 
 def small_copy(name: str) -> Path:
     """Fotoğrafın küçük kopyası; ilk istendiğinde oluşturulur."""
-    path = _small_path(name)
+    path = _copy_path("small", name)
     if not path.exists():
-        img = load_saved(name)
-        img.thumbnail((SMALL_SIDE, SMALL_SIDE))
-        path.parent.mkdir(exist_ok=True)
-        part = path.with_name(f"{uuid.uuid4().hex}.part")
-        img.save(part, "JPEG", quality=82)
-        os.replace(part, path)  # yarım dosya kimseye gönderilmesin
+        _save_copy(load_saved(name), path, SMALL_SIDE)
     return path
 
 
+def _span(start: float, end: float, side: float, limit: int) -> tuple[int, int]:
+    """Aralığı ortasından side kadar genişletir, fotoğrafın dışına taşırmaz."""
+    side = min(side, limit)
+    first = min(max((start + end - side) / 2, 0), limit - side)
+    return round(first), round(first + side)
+
+
+def save_item_view(name: str, img: Image.Image, box: tuple[float, float, float, float]) -> None:
+    """Eşyaya yakınlaştırılmış kopya; görevli iki fotoğrafı aynı büyüklükte görür."""
+    left, top, right, bottom = box[0] * img.width, box[1] * img.height, box[2] * img.width, box[3] * img.height
+    side = max(right - left, bottom - top) * 1.2
+    (x0, x1), (y0, y1) = _span(left, right, side, img.width), _span(top, bottom, side, img.height)
+    _save_copy(img.crop((x0, y0, x1, y1)), _copy_path("item", name), ITEM_SIDE)
+
+
+def item_view(name: str) -> Path | None:
+    path = _copy_path("item", name)
+    return path if path.exists() else None
+
+
 def delete_image(name: str) -> None:
-    _small_path(name).unlink(missing_ok=True)
-    (get_settings().image_path / name).unlink(missing_ok=True)
+    for folder in ("small", "item", ""):
+        _copy_path(folder, name).unlink(missing_ok=True)

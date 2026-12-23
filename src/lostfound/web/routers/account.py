@@ -5,7 +5,7 @@ from lostfound.auth.users import authenticate
 from lostfound.web.deps import DbSession, OptionalStaff, redirect, render, sign_in
 
 router = APIRouter()
-STAFF_HOME = "/staff/matches"
+STAFF_HOME = "/staff"
 
 
 @router.get("/")

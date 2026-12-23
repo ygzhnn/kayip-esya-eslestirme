@@ -5,13 +5,14 @@ from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import select, update
+from sqlalchemy import delete, func, select, update
 
 from lostfound.auth.users import create_user
-from lostfound.config import get_settings
+from lostfound.config import get_scoring_config, get_settings
 from lostfound.db.models import Embedding, FoundItem, LostReport, Match, Notification
 from lostfound.db.session import SessionLocal
 from lostfound.matching import service as matching_service
+from lostfound.matching import store
 from lostfound.notify import mailer
 from lostfound.notify import service as notify_service
 from lostfound.web.main import app
@@ -113,9 +114,9 @@ def test_mail_failure_keeps_match(staff, visitor, db, monkeypatch):
     # e-posta gitmeden ilan sahibine bulundu denmez
     page = visitor.get(url).text
     assert "Aranıyor" in page and "bilgilendirileceksiniz" in page
-    assert not any(s in page for s in ("Bulundu", "Matara</h3>", "teslim kodu"))
+    assert not any(s in page for s in ("buldu", "Bulun", "Matara</h3>", "teslim kodu", match.lost_report.pickup_code))
     assert visitor.get(f"{url}/item").status_code == 404
-    assert "Yeniden gönder" in staff.get("/staff/matches").text
+    assert "Yeniden gönder" in staff.get("/staff/handover").text
     assert "yine gönderilemedi" in staff.post(f"/staff/matches/{match.id}/mail").text
 
     sent = []
@@ -123,7 +124,7 @@ def test_mail_failure_keeps_match(staff, visitor, db, monkeypatch):
     assert "Yeniden gönder" not in staff.post(f"/staff/matches/{match.id}/mail").text
     assert sent == ["ali@example.com"]
     page = visitor.get(url).text
-    assert "Bulundu" in page and "Bilgileri ali@example.com adresine de gönderdik." in page
+    assert "Görevli eşyanızı buldu" in page and "Bilgileri ali@example.com adresine de gönderdik." in page
     assert visitor.get(f"{url}/item").status_code == 200
 
 
@@ -195,10 +196,11 @@ def test_report_without_photo_needs_detail(visitor, db):
     assert len(db.scalars(select(LostReport)).all()) == 2
 
 
-def test_description_is_compared_with_staff_note(visitor, staff, db):
+def test_description_is_compared_with_staff_note(visitor, staff, db, monkeypatch):
+    monkeypatch.setitem(get_scoring_config(), "auto_match_threshold", 0.15)  # fotoğraf tutmuyor, yalnızca not
     data = {"email": "ali@example.com", "category": "Matara / termos", "lost_from": TODAY}
     visitor.post("/lost/new", data=data | {"description": "yeşil matara, kapağı siyah, altı çizik"})
-    add_item(staff, "mavi")
+    add_item(staff, "mavi", title="Yeşil matara")  # eşyanın adı puana karışmaz
     assert statuses(db) == {}
     add_item(staff, "mavi", description="yeşil, altında çizik var")
     assert statuses(db) == {(1, 2): "suggested"}
@@ -218,14 +220,14 @@ def test_form_errors(visitor, db):
 
 
 def test_login_and_logout(staff):
-    assert staff.get("/").url.path == staff.get("/login").url.path == "/staff/matches"
+    assert staff.get("/").url.path == staff.get("/login").url.path == "/staff"
     assert staff.post("/logout").url.path == "/"
     assert staff.get("/staff/matches").url.path == "/login"
     wrong = {"email": STAFF_EMAIL, "password": "yanlis-sifre"}
     assert staff.post("/login", data=wrong).status_code == 400
     assert staff.post("/login", data={"email": "yok@example.com", "password": PASSWORD}).status_code == 400
     form = {"email": f" {STAFF_EMAIL.title()} ", "password": PASSWORD}
-    assert staff.post("/login", data=form).url.path == "/staff/matches"
+    assert staff.post("/login", data=form).url.path == "/staff"
 
 
 def test_undo_wrong_match(staff, visitor, db, outbox):
@@ -290,12 +292,34 @@ def test_report_closed_while_model_runs(staff, db, outbox, monkeypatch):
 def test_startup_completes_interrupted_matching(staff, db, outbox, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(matching_service, "_match", lambda *_: 1 / 0)
-        assert "birazdan yapılacak" in add_report().text
+        add_report()
         add_item(staff)
     assert db.scalars(select(Match)).all() == []
     matching_service.process_pending()
     matching_service.process_pending()
     assert len(db.scalars(select(Match)).all()) == 1
+
+
+def test_records_from_the_old_version_are_processed_again(visitor, staff, db, outbox):
+    add_report(), add_item(staff), add_item(staff, "mavi"), add_item(staff), add_item(staff)
+    without_photo = {"email": "veli@example.com", "category": "Matara / termos", "lost_from": TODAY}
+    visitor.post("/lost/new", data=without_photo | {"description": "kırmızı matara, kapağı siyah, altı çizik"})
+    staff.post("/staff/matches/3/reject")
+    # önceki sürümden kalmış gibi: yakın planlar ve tarifin parçaları yok, puanlar eski yöntemden
+    db.execute(delete(Embedding).where(Embedding.kind.in_(("clip_tile", "clip_cut", "clip_part"))))
+    db.execute(delete(Match).where(Match.id == 2))
+    db.execute(update(Match).values(score=0.1, breakdown={}))
+    db.add(Match(lost_report_id=1, found_item_id=2, score=0.9, breakdown={}))
+    db.commit()
+    store._cache.clear()
+
+    matching_service.process_pending()
+    assert statuses(db) == {(1, 1): "suggested", (1, 2): "dropped", (1, 3): "suggested", (1, 4): "rejected"}
+    scores = {m.found_item_id: m.score for m in db.scalars(select(Match))}
+    assert scores[1] == scores[3] == scores[4] > 0.5 > scores[2]
+    count = dict(db.execute(select(Embedding.kind, func.count()).group_by(Embedding.kind)).all())
+    assert (count["clip_tile"], count["clip_part"]) == (5, 2)
+    assert outbox == []
 
 
 def test_unusable_images_are_refused(visitor, db):

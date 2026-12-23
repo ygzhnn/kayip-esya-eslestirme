@@ -1,37 +1,57 @@
 {% extends "base.html" %}
-{% import "macros.html" as ui with context %}
 {% block title %}Kayıp ilanı ver{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-4xl">
-  <h1 class="text-3xl">Kayıp ilanı ver</h1>
-  <p class="mt-2 mb-6 text-soft">Fotoğrafınız varsa ekleyin, yoksa ayrıntılı bir tarif yeterli. İkisi birlikte daha iyi sonuç verir.</p>
-  <form method="post" enctype="multipart/form-data" class="group panel grid gap-7 md:grid-cols-2" data-busy="Kaydediliyor…">
-    <div class="space-y-5">
-      {{ ui.photo_input() }}
+<h1 class="text-3xl sm:text-4xl">Kayıp ilanı ver</h1>
+<p class="mt-2 mb-7 max-w-3xl text-lg text-pretty text-soft">Fotoğrafınız varsa ekleyin, yoksa ayrıntılı bir tarif yeterli. İkisi birlikte daha iyi sonuç verir.</p>
+<form method="post" enctype="multipart/form-data" class="group grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]" data-busy="Kaydediliyor…">
+  <div class="sheet space-y-8">
+    {{ ui.category_picker(form.category, "Ne kaybettiniz?") }}
+    <div class="grid gap-x-6 gap-y-7 md:grid-cols-2">
       <div>
+        <p class="label">Fotoğraf <span class="font-normal text-soft">(varsa)</span></p>
+        {{ ui.photo_input() }}
+      </div>
+      <div class="flex flex-col">
         <label class="label" for="description">Tarif <span class="hidden font-normal text-soft group-data-has-photo:inline">(isteğe bağlı)</span></label>
-        <div class="mb-2.5 rounded-lg bg-mist px-4 py-3 group-data-has-photo:hidden" id="description-help">
-          <p class="font-medium">Fotoğrafınız yoksa eşyanızı tarifinizle arayacağız. En az {{ min_words }} kelimeyle şunları yazın:</p>
-          <ul class="mt-1.5 list-disc space-y-0.5 pl-5 text-soft marker:text-pine">
+        <textarea class="field flex-1" id="description" name="description" rows="5" maxlength="1000" aria-describedby="description-help" data-min-words="{{ min_words }}" placeholder="Siyah deri cüzdan, sağ altında M.K. yazıyor, arkasında uzun bir çizik var">{{ form.description }}</textarea>
+        <div class="mt-2.5 rounded-lg bg-signal-soft px-4 py-3 text-sm leading-relaxed group-data-has-photo:hidden" id="description-help">
+          <p class="font-semibold">Fotoğrafınız yoksa eşyanızı tarifinizle arayacağız. En az {{ min_words }} kelimeyle şunları yazın:</p>
+          <ul class="mt-1 list-disc pl-5">
             <li>Rengi ve malzemesi</li>
             <li>Markası ya da üzerindeki yazı</li>
             <li>Çizik, çıkartma, süs gibi ayırt eden bir iz</li>
           </ul>
         </div>
-        <textarea class="field" id="description" name="description" rows="4" maxlength="1000" aria-describedby="description-help" data-min-words="{{ min_words }}" placeholder="Siyah deri cüzdan, sağ altında M.K. yazıyor, arkasında uzun bir çizik var">{{ form.description }}</textarea>
       </div>
     </div>
-    <div class="flex flex-col gap-5">
-      <div>{{ ui.category_select(form.category) }}</div>
-      <div><label class="label" for="location">Nerede kaybettiniz? <span class="font-normal text-soft">(isteğe bağlı)</span></label><input class="field" id="location" name="location" maxlength="150" value="{{ form.location }}" placeholder="Kütüphane, B blok"></div>
-      <div class="grid grid-cols-2 gap-3">
-        <div><label class="label" for="lost_from">En erken tarih</label><input class="field" id="lost_from" name="lost_from" type="date" max="{{ today() }}" value="{{ form.lost_from }}" required></div>
-        <div><label class="label" for="lost_to">En geç tarih</label><input class="field" id="lost_to" name="lost_to" type="date" max="{{ today() }}" value="{{ form.lost_to }}"></div>
+    <div>
+      <div class="grid gap-x-4 gap-y-6 sm:grid-cols-4">
+        <div class="sm:col-span-2"><label class="label" for="location">Nerede kaybettiniz? <span class="font-normal text-soft">(isteğe bağlı)</span></label><input class="field" id="location" name="location" maxlength="150" value="{{ form.location }}" placeholder="Kütüphane, B blok"></div>
+        <div class="grid grid-cols-2 gap-4 sm:col-span-2">
+          <div><label class="label" for="lost_from">En erken tarih</label><input class="field" id="lost_from" name="lost_from" type="date" max="{{ today() }}" value="{{ form.lost_from }}" required></div>
+          <div><label class="label" for="lost_to">En geç tarih</label><input class="field" id="lost_to" name="lost_to" type="date" max="{{ today() }}" value="{{ form.lost_to }}"></div>
+        </div>
       </div>
-      <p class="-mt-2 text-sm text-soft">Tam gününü bilmiyorsanız aralık verin. En erken tarihten önce bulunan eşyalar karşılaştırılmaz.</p>
-      <div><label class="label" for="email">E-posta adresiniz</label><input class="field" id="email" name="email" type="email" autocomplete="email" maxlength="254" value="{{ form.email }}" required><p class="mt-1.5 text-sm text-soft">Eşyanız bulununca bu adrese yazacağız. Adresinizi yalnızca görevli görür.</p></div>
-      <button class="btn btn-main mt-auto">İlanı yayınla</button>
+      <p class="hint">Tam gününü bilmiyorsanız aralık verin. En erken tarihten önce bulunan eşyalar karşılaştırılmaz.</p>
     </div>
-  </form>
-</div>
+    <div class="grid items-end gap-x-6 gap-y-6 border-t border-line pt-7 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div><label class="label" for="email">E-posta adresiniz</label><input class="field" id="email" name="email" type="email" autocomplete="email" maxlength="254" value="{{ form.email }}" required></div>
+      <button class="btn btn-main min-h-12 px-7">İlanı yayınla</button>
+      <p class="hint -mt-4 sm:col-span-2">Eşyanız bulununca bu adrese yazacağız. Adresinizi yalnızca görevli görür.</p>
+    </div>
+  </div>
+  {# ilan etiketi yazdıkça dolar, app.js #}
+  <aside class="sticky top-6 hidden overflow-hidden rounded-2xl bg-signal px-6 pb-9 lg:block" aria-hidden="true" data-tag>
+    <div class="-mx-6 mt-6 h-2.5 bg-ink"></div>
+    <div class="sway -mt-3 flex flex-col items-center" style="--sway: 4deg">
+      <svg class="z-10 -mb-5 h-14 w-8" viewBox="0 0 24 46" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round"><path d="M5 9a7 7 0 1 1 9 6.500C12 16.500 12 18 12 21v11a5.500 5.500 0 1 0 5.500 5.500"/></svg>
+      <div class="tag w-full px-5 pb-6">
+        <span class="mx-auto mt-3 flex size-24 items-center justify-center" data-tag-icon>{{ ui.icon("ilan", "size-20") }}</span>
+        <p class="mt-2 text-xl font-bold" data-from="category" data-empty="Kayıp eşya"></p>
+        <p class="mt-2 line-clamp-4 leading-snug wrap-anywhere" data-from="description" data-empty="Rengi, markası, izleri"></p>
+        <p class="mt-4 border-t border-dashed border-ink/40 pt-3 text-sm font-semibold wrap-anywhere" data-from="location" data-empty="Kaybolduğu yer"></p>
+      </div>
+    </div>
+  </aside>
+</form>
 {% endblock %}

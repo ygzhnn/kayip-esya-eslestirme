@@ -1,6 +1,7 @@
 import logging
 import threading
 
+from PIL import Image
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
@@ -8,10 +9,11 @@ from sqlalchemy.orm import Session
 from lostfound.config import get_scoring_config
 from lostfound.db.models import Embedding, FoundItem, LostReport, Match, Notification
 from lostfound.db.session import SessionLocal
-from lostfound.images import delete_image, load_saved
+from lostfound.images import delete_image, load_saved, save_item_view
 from lostfound.matching.extractor import can_extract, get_extractor
+from lostfound.matching.scorer import Features
 from lostfound.matching.search import available_items, score_items
-from lostfound.matching.store import delete_features, has_features, load_features, save_features, written_text
+from lostfound.matching.store import delete_features, has_features, load_features, save_features
 from lostfound.notify.service import notify, was_sent
 
 log = logging.getLogger(__name__)
@@ -49,61 +51,108 @@ def _match(db: Session, reports: list[LostReport], items: list[FoundItem]) -> in
     return created
 
 
+def _extract(record: FoundItem | LostReport) -> tuple[Image.Image | None, Features]:
+    """Eşyanın adı karşılaştırılmaz: "Siyah kartlık" gibi genel bir ad, her siyah kartlığı öne çıkarıyor."""
+    image = load_saved(record.image_path) if record.image_path else None
+    stored = isinstance(record, FoundItem)
+    return image, get_extractor().extract(image, record.description, record.category, stored)
+
+
+def _save(db: Session, record: FoundItem | LostReport, image: Image.Image | None, features: Features) -> None:
+    """Model sonucunu kaydeder; karar kilidi altında çağrılır."""
+    db.refresh(record)  # model çalışırken kapatılmış ya da silinmiş olabilir
+    delete_features(db, record)
+    save_features(db, record, features)
+    if image is not None and features.box:
+        save_item_view(record.image_path, image, features.box)
+
+
 def _process(db: Session, record: FoundItem | LostReport) -> int:
     """Modelleri çalıştırır ve eşleştirir; ikisi birlikte kaydedilir, yarım kalan açılışta tamamlanır."""
-    is_report = isinstance(record, LostReport)
     with _process_lock:
         if has_features(db, record):
             return 0
-        image = load_saved(record.image_path) if record.image_path else None
-        features = get_extractor().extract(image, written_text(record), record.category)
+        image, features = _extract(record)
         with _decision_lock:
-            db.refresh(record)  # model çalışırken kapatılmış ya da silinmiş olabilir
-            save_features(db, record, features)
+            _save(db, record, image, features)
             count = 0
-            if is_report and record.status == "open":
+            if record.status == "open":
                 count = _match(db, [record], available_items(db))
-            elif not is_report and record.status == "stored":
+            elif record.status == "stored":
                 count = _match(db, _open_reports(db), [record])
             db.commit()
     return count
 
 
-def process_found_item(item_id: int) -> None:
+def process_record(kind: type[FoundItem] | type[LostReport], record_id: int) -> None:
     """Arka planda çalışır; modeller hazır değilse kaydı açılıştaki tarama tamamlar."""
     if not can_extract():
         return
     try:
         with SessionLocal() as db:
-            log.info("Eşya %s: %s aday", item_id, _process(db, db.get(FoundItem, item_id)))
+            record = db.get(kind, record_id)
+            if record is not None:
+                log.info("%s %s: %s aday", kind.__name__, record_id, _process(db, record))
     except Exception:
-        log.exception("Eşya %s işlenemedi", item_id)
-
-
-def process_lost_report(db: Session, report: LostReport) -> int | None:
-    """Aday sayısını döner; şimdi karşılaştırılamadıysa None, açılıştaki tarama tamamlar."""
-    if not can_extract():
-        return None
-    report_id = report.id
-    try:
-        return _process(db, report)
-    except Exception:
-        db.rollback()
-        log.exception("İlan %s işlenemedi", report_id)
-        return None
+        log.exception("%s %s işlenemedi", kind.__name__, record_id)
 
 
 def process_pending() -> None:
     """Uygulama kapanınca ya da modeller yüklenirken bekleyen kayıtları tamamlar."""
+    _refresh_old_records()
     with SessionLocal() as db:
         done = {t: select(Embedding.owner_id).where(Embedding.owner_type == t) for t in ("found", "lost")}
+        reports = select(LostReport.id).where(LostReport.status == "open", LostReport.id.not_in(done["lost"]))
         items = select(FoundItem.id).where(FoundItem.status == "stored", FoundItem.id.not_in(done["found"]))
-        reports = select(LostReport).where(LostReport.status == "open", LostReport.id.not_in(done["lost"]))
-        item_ids = list(db.scalars(items))
-        for report in list(db.scalars(reports)):
-            process_lost_report(db, report)
-    for item_id in item_ids:
-        process_found_item(item_id)
+        waiting = [(LostReport, i) for i in db.scalars(reports)] + [(FoundItem, i) for i in db.scalars(items)]
+    for kind, record_id in waiting:
+        process_record(kind, record_id)
+
+
+def _refresh_old_records() -> None:
+    """Önceki sürümün işlediği kayıtları bugünkü yöntemle işler, kayıtlı puanları yeniler."""
+    with SessionLocal() as db, _process_lock:
+        old: list[FoundItem | LostReport] = []
+        for kind, owner in ((FoundItem, "found"), (LostReport, "lost")):
+            done = select(Embedding.owner_id).where(Embedding.owner_type == owner)
+            # bugünkü yöntem fotoğraftan clip_tile, fotoğrafsız ilanın tarifinden clip_part çıkarır
+            current = done.where(Embedding.kind.in_(("clip_tile", "clip_part")))
+            old += db.scalars(select(kind).where(kind.id.in_(done), kind.id.not_in(current)))
+        if not old:
+            return
+        log.info("%s kayıt yeni yöntemle yeniden işleniyor", len(old))
+        for record in old:
+            name = f"{type(record).__name__} {record.id}"
+            try:
+                image, features = _extract(record)
+                with _decision_lock:
+                    _save(db, record, image, features)
+                    db.commit()
+            except Exception:
+                db.rollback()
+                log.exception("%s yeniden işlenemedi", name)
+        with _decision_lock:
+            _rescore(db)
+            db.commit()
+
+
+def _rescore(db: Session) -> None:
+    """Eşiğin altında kalan bekleyen aday düşer, üstüne çıkan eklenir; verilmiş kararlar değişmez."""
+    db.expire_all()
+    threshold = get_scoring_config()["auto_match_threshold"]
+    matches = list(db.scalars(select(Match)))
+    lost = load_features(db, [m.lost_report for m in matches])
+    found = load_features(db, [m.found_item for m in matches])
+    for match in matches:
+        report, item = match.lost_report, match.found_item
+        if report.id in lost and item.id in found:
+            match.score, match.breakdown = score_items(
+                lost[report.id], found[item.id], report.category, item.category
+            )
+            if match.status == "suggested" and match.score < threshold:
+                match.status = "dropped"
+    db.flush()
+    _match(db, _open_reports(db), available_items(db))
 
 
 def can_confirm(match: Match) -> bool:

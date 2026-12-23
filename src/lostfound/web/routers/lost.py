@@ -1,12 +1,12 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select
 
 from lostfound.config import get_scoring_config
 from lostfound.db.models import FoundItem, LostReport
 from lostfound.images import save_image
-from lostfound.matching.service import can_delete, close_report, delete_report, process_lost_report
+from lostfound.matching.service import can_delete, close_report, delete_report, process_record
 from lostfound.notify.service import was_sent
 from lostfound.web.deps import (
     DbSession,
@@ -40,6 +40,7 @@ def lost_form(request: Request, user: OptionalStaff):
 @router.post("/new")
 def lost_create(
     request: Request,
+    background: BackgroundTasks,
     user: OptionalStaff,
     db: DbSession,
     email: str = Form(""),
@@ -71,7 +72,8 @@ def lost_create(
         )
         if image is None and len(report.description.split()) < MIN_WORDS:
             raise ValueError(
-                f"Fotoğraf yoksa en az {MIN_WORDS} kelimeyle tarif edin: rengi, markası, üzerindeki yazı ya da çizikler."
+                f"Fotoğraf yoksa en az {MIN_WORDS} kelimeyle tarif edin: "
+                "rengi, markası, üzerindeki yazı ya da çizikler."
             )
         if report.lost_to < report.lost_from:
             raise ValueError("Bitiş tarihi, başlangıçtan önce olamaz.")
@@ -81,9 +83,8 @@ def lost_create(
     report.image_path = save_image(image) if image else None
     db.add(report)
     db.commit()
-    waiting = process_lost_report(db, report) is None
-    flash = "İlanınız alındı." + (" Depodaki eşyalarla karşılaştırma birazdan yapılacak." if waiting else "")
-    return redirect(request, f"/lost/{report.token}", flash)
+    background.add_task(process_record, LostReport, report.id)
+    return redirect(request, f"/lost/{report.token}", "İlanınız alındı.")
 
 
 def own_report(token: str, db: DbSession) -> LostReport:

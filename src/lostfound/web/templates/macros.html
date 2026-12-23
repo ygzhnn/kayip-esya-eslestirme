@@ -1,68 +1,118 @@
-{% macro score_badge(score) %}
-  <span class="chip bg-tag text-ink tabular-nums">%{{ [score|yuzde, 99]|min }} benzer</span>
+{% macro icon(name, size="size-5") %}<svg class="icon {{ size }}" aria-hidden="true"><use href="{{ static_url('icons.svg') }}#{{ name }}"/></svg>{% endmacro %}
+
+{% macro category_icon(category, size="size-5") %}{{ icon(category_icons.get(category, "diger"), size) }}{% endmacro %}
+
+{% macro notices(flash, error) %}
+  {% if flash %}<p role="status" class="mb-6 flex items-start gap-3 rounded-lg bg-ink px-4 py-3 font-medium text-white wrap-anywhere"><span class="mt-0.5 text-signal">{{ icon("tamam") }}</span>{{ flash }}</p>{% endif %}
+  {% if error %}<p role="alert" class="mb-6 flex items-start gap-3 rounded-lg bg-stop-soft px-4 py-3 font-medium text-stop wrap-anywhere"><span class="mt-0.5">{{ icon("uyari") }}</span>{{ error }}</p>{% endif %}
 {% endmacro %}
 
-{% macro breakdown(values) %}
-  <dl class="space-y-2.5 text-sm">
+{# ilanın fotoğrafı, yoksa kategorisinin simgesi #}
+{% macro report_photo(r, size="size-10") %}
+  {% if r.image_path %}<img class="photo" src="{{ photo_url(r) }}" alt="İlan fotoğrafı" loading="lazy">
+  {% else %}<span class="photo flex items-center justify-center bg-signal-soft">{{ category_icon(r.category, size) }}<span class="sr-only">Fotoğraf yok</span></span>{% endif %}
+{% endmacro %}
+
+{% macro item_photo(i) %}<img class="photo" src="{{ photo_url(i) }}" alt="{{ i.title }}" loading="lazy">{% endmacro %}
+
+{% macro score_badge(score) %}<span class="chip bg-signal tabular-nums">%{{ [score|yuzde, 99]|min }} benzer</span>{% endmacro %}
+
+{# puanın gerekçesi: her işaret dört basamakta, dar kartta yalnızca yazıyla #}
+{% macro reasons(values) %}
+  <dl class="@container grid gap-y-2 text-sm">
     {% for key, name in signals.items() if key in values %}
-      <div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
-        <dt class="text-soft">{{ name }}</dt>
-        <dd class="tabular-nums">{{ values[key]|yuzde }}</dd>
-        <dd class="col-span-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true"><div class="h-full rounded-full bg-pine" style="width: {{ values[key]|yuzde }}%"></div></dd>
+      {% set step, text = level(values[key]) %}
+      <div class="flex items-center justify-between gap-3">
+        <dt class="flex-1 text-soft">{{ name }}</dt>
+        <dd class="flex items-center gap-3 font-semibold @2xs:w-44">
+          <span class="hidden w-20 shrink-0 gap-0.5 @2xs:flex" aria-hidden="true">{% for n in range(1, 5) %}<span class="h-2 flex-1 {{ 'bg-ink' if n <= step else 'bg-line' }}"></span>{% endfor %}</span>{{ text }}
+        </dd>
       </div>
     {% endfor %}
   </dl>
 {% endmacro %}
 
-{% macro report_info(r) %}
-  <p class="font-semibold wrap-anywhere">{{ r.email }}</p>
-  {% if r.description %}<p class="mt-1 leading-relaxed whitespace-pre-line">{{ r.description }}</p>{% endif %}
-  <p class="mt-1 text-sm text-soft">{% if r.location %}{{ r.location }}, {% endif %}{{ r.lost_from|tarih }}{% if r.lost_to != r.lost_from %} ile {{ r.lost_to|tarih }} arası{% endif %}</p>
-{% endmacro %}
+{% macro when_where(place, first, last) %}{% if place %}{{ place }}, {% endif %}{{ days(first, last) }}{% endmacro %}
 
 {% macro category_note(item, report) %}
   {% if item.category != report.category and "Diğer" not in (item.category, report.category) %}<p class="mt-1 text-sm text-soft">Farklı kategoride kayıtlı: {{ item.category }}</p>{% endif %}
 {% endmacro %}
 
 {% macro status(value) %}
-  {% set colors = {"open": "bg-amber-100 text-amber-900", "matched": "bg-emerald-100 text-emerald-900", "stored": "bg-sky-100 text-sky-900"} %}
-  <span class="chip {{ colors.get(value, 'bg-line text-soft') }}">{{ status_names[value] }}</span>
+  {% set colors = {"open": "bg-ink/8", "matched": "bg-go-soft text-go", "claimed": "bg-go-soft text-go", "stored": "bg-ink/8"} %}
+  <span class="chip {{ colors.get(value, 'bg-ink/8 text-soft') }}">{{ status_names[value] }}</span>
 {% endmacro %}
 
-{% macro photo_input(required=false, help="JPG, PNG veya WEBP, en fazla 10\u00a0MB") %}
-  <div class="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-line bg-mist focus-within:border-pine hover:border-pine" data-photo>
+{% macro mail_status(m) %}
+  {% set mail = m.notifications|selectattr("kind", "equalto", "match_confirmed")|first %}
+  {% if mail and mail.sent_at %}<p class="mt-1 flex items-center gap-1.5 text-sm text-soft">{{ icon("posta", "size-4") }}E-posta gönderildi, {{ mail.sent_at.date()|gun }} {{ mail.sent_at.strftime("%H:%M") }}</p>
+  {% else %}<form method="post" action="/staff/matches/{{ m.id }}/mail" class="mt-1 flex flex-wrap items-center gap-x-3 text-sm" data-busy="Gönderiliyor…"><span class="flex items-center gap-1.5 font-semibold text-stop">{{ icon("uyari", "size-4") }}E-posta gönderilemedi.</span><button class="link min-h-9">Yeniden gönder</button></form>{% endif %}
+{% endmacro %}
+
+{# siyah zeminde durur #}
+{% macro code_form(code="") %}
+  <form action="/staff/handover" class="mt-5">
+    <label class="mb-1.5 block font-semibold" for="code">Teslim kodu</label>
+    <span class="flex gap-2"><input class="field min-h-13 min-w-0 flex-1 text-xl font-bold tracking-[0.14em] uppercase placeholder:font-normal placeholder:text-soft/60 focus-visible:outline-signal" id="code" name="code" value="{{ code }}" maxlength="8" placeholder="A1B2C3" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="btn btn-signal min-h-13 px-6 focus-visible:outline-white">Bul</button></span>
+  </form>
+{% endmacro %}
+
+{# sahibi gelince: teslim et, yanlış onaysa geri al #}
+{% macro pickup_actions(m, main="btn-main") %}
+  <form method="post" action="/staff/found/{{ m.found_item.id }}/returned" data-confirm="{{ m.found_item.title }} teslim edildi mi? Bu işlem geri alınamaz."><button class="btn {{ main }} w-full">Teslim edildi</button></form>
+  <form method="post" action="/staff/matches/{{ m.id }}/undo" data-confirm="Eşleşme geri alınsın mı? İlan yeniden açılır, {{ m.lost_report.email }} adresine haber verilir." data-busy="Geri alınıyor…"><button class="btn btn-plain w-full">Geri al</button></form>
+{% endmacro %}
+
+{% macro photo_input(required=false, help="JPG, PNG veya WEBP, en fazla 10\u00a0MB", ratio="aspect-[4/3]") %}
+  <div class="relative flex {{ ratio }} items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-ink/30 bg-field focus-within:border-ink hover:border-ink hover:bg-signal-soft" data-photo>
     <div class="px-6 text-center" data-photo-empty>
-      <svg class="mx-auto mb-3 size-9 text-pine" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-      <p class="font-medium">Fotoğraf seçin veya buraya sürükleyin</p>
+      <span class="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-signal">{{ icon("kamera", "size-7") }}</span>
+      <p class="font-semibold">Fotoğraf seçin veya buraya sürükleyin</p>
       <p class="mt-1 text-sm text-soft">{{ help }}</p>
     </div>
-    <img class="absolute inset-0 hidden size-full object-contain" alt="Seçilen fotoğraf" data-photo-preview>
+    <img class="absolute inset-0 hidden size-full bg-field object-contain" alt="Seçilen fotoğraf" data-photo-preview>
     <input class="absolute inset-0 cursor-pointer opacity-0" type="file" name="photo" aria-label="Fotoğraf" accept="image/jpeg,image/png,image/webp" {% if required %}required{% endif %}>
   </div>
 {% endmacro %}
 
-{% macro category_select(selected, empty="Kategori seçin", required=true) %}
-  <label class="label" for="category">Kategori</label>
-  <select class="field" id="category" name="category" {% if required %}required{% endif %}>
-    <option value="">{{ empty }}</option>
-    {% for c in categories %}<option {% if c == selected %}selected{% endif %}>{{ c }}</option>{% endfor %}
-  </select>
+{% macro category_picker(selected, title="Kategori") %}
+  <fieldset>
+    <legend class="label">{{ title }}</legend>
+    <div class="grid grid-cols-3 gap-2 xs:grid-cols-4 sm:grid-cols-6">
+      {% for c in categories %}
+        <label class="relative flex min-h-21 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-ink/20 bg-white px-1 py-2 text-center text-sm leading-tight font-semibold outline-ink transition-colors hover:border-ink has-checked:border-ink has-checked:bg-signal has-focus-visible:outline-3 has-focus-visible:outline-offset-2">
+          <input class="absolute inset-0 cursor-pointer opacity-0" type="radio" name="category" value="{{ c }}" {% if c == selected %}checked{% endif %} required>
+          {{ category_icon(c, "size-7") }}{{ c }}
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
 {% endmacro %}
 
-{% macro empty(title, text, url=None, action=None) %}
-  <div class="panel py-14 text-center sm:py-16">
+{% macro empty(title, text, url=None, action=None, symbol="tamam") %}
+  <div class="sheet flex flex-col items-center py-14 text-center sm:py-16">
+    <span class="mb-5 flex size-16 items-center justify-center rounded-full bg-signal">{{ icon(symbol, "size-8") }}</span>
     <h2 class="text-xl">{{ title }}</h2>
-    <p class="mx-auto mt-2 max-w-md text-soft">{{ text }}</p>
+    <p class="mt-2 max-w-md text-soft">{{ text }}</p>
     {% if url %}<a class="btn btn-main mt-6" href="{{ url }}">{{ action }}</a>{% endif %}
   </div>
+{% endmacro %}
+
+{# sekme: (değer, yazı, sayı) #}
+{% macro tabs(items, current, name="status") %}
+  <nav class="-mx-1 flex flex-wrap gap-1" aria-label="Duruma göre süz">
+    {% for value, text, count in items %}
+      <a class="btn px-2.5 text-sm sm:px-3.5 sm:text-base hover:bg-ink/8 aria-[current=true]:bg-ink aria-[current=true]:text-white" href="?{{ name }}={{ value }}" {% if value == current %}aria-current="true"{% endif %}>{{ text }} <span class="tabular-nums opacity-65">{{ count }}</span></a>
+    {% endfor %}
+  </nav>
 {% endmacro %}
 
 {% macro pager(page, pages) %}
   {% if pages > 1 %}
     <nav class="mt-8 flex items-center justify-center gap-4" aria-label="Sayfalar">
-      {% if page > 1 %}<a class="btn btn-plain" href="?page={{ page - 1 }}">Önceki</a>{% endif %}
+      {% if page > 1 %}<a class="btn btn-plain" href="?{{ request.url.include_query_params(page=page - 1).query }}">Önceki</a>{% endif %}
       <span class="text-soft tabular-nums">{{ page }} / {{ pages }}</span>
-      {% if page < pages %}<a class="btn btn-plain" href="?page={{ page + 1 }}">Sonraki</a>{% endif %}
+      {% if page < pages %}<a class="btn btn-plain" href="?{{ request.url.include_query_params(page=page + 1).query }}">Sonraki</a>{% endif %}
     </nav>
   {% endif %}
 {% endmacro %}

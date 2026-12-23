@@ -52,7 +52,7 @@ def test_every_staff_address_needs_login(visitor):
     assert len(routes) >= 18
     for route in routes:
         address = re.sub(r"{\w+}", "1", route.path)
-        assert address.startswith(("/staff/", "/images/"))
+        assert address.startswith(("/staff", "/images/"))
         for method in route.methods:
             r = visitor.request(method, address, follow_redirects=False)
             assert r.status_code == 303 and r.headers["location"] == "/login", address
@@ -68,7 +68,7 @@ def test_mail_has_the_address_and_pickup_code(staff, visitor, db, mails):
     to, text, html = mails.pop()
     assert to == "ali@example.com" and f"Teslim kodu: {code}" in text
     assert all(f"http://localhost:8000{url}" in body and code in body for body in (text, html))
-    assert code in staff.get("/staff/matches").text and code in visitor.get(url).text
+    assert code in staff.get("/staff/handover").text and code in visitor.get(url).text
 
     staff.post("/staff/matches/1/undo")
     _, text, html = mails.pop()
@@ -82,14 +82,15 @@ def test_staff_closes_and_deletes_a_report(staff, visitor, db, outbox):
     assert staff.post("/staff/reports/1/delete").status_code == 409  # önce kapatılmalı
     page = staff.post("/staff/reports/1/close").text
     assert "İlan kapatıldı" in page and "/staff/reports/1/delete" in page
-    assert "Kapandı" in visitor.get(url).text
+    assert "İlan kapandı" in visitor.get(url).text
     assert "İlan silindi" in staff.post("/staff/reports/1/delete").text
     assert visitor.get(url).status_code == staff.post("/staff/reports/1/close").status_code == 404
     assert db.scalars(select(LostReport)).all() == db.scalars(select(Match)).all() == [] == outbox
 
 
 def test_staff_reports_for_someone_at_the_desk(staff):
-    data = {"email": "ali@example.com", "description": "yeşil matara, kapağı siyah, altı çizik", "category": "Diğer", "lost_from": "2026-01-01"}
+    data = {"email": "ali@example.com", "category": "Diğer", "lost_from": "2026-01-01"}
+    data["description"] = "yeşil matara, kapağı siyah, altı çizik"
     page = staff.post("/lost/new", data=data)
     assert page.url.path.startswith("/lost/") and "Çıkış" in page.text
 

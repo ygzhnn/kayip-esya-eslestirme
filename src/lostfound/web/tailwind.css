@@ -5,20 +5,6 @@
 
 /* latin-ext: ğ, ş, İ */
 @font-face {
-  font-family: "Bricolage Grotesque Variable";
-  font-weight: 200 800;
-  font-display: swap;
-  src: url("fonts/bricolage-grotesque-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
-}
-@font-face {
-  font-family: "Bricolage Grotesque Variable";
-  font-weight: 200 800;
-  font-display: swap;
-  src: url("fonts/bricolage-grotesque-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
-}
-@font-face {
   font-family: "Instrument Sans Variable";
   font-weight: 400 700;
   font-display: swap;
@@ -33,29 +19,71 @@
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
+/* kayıp eşya tabelası: sarı zemin, siyah yazı ve simge */
 @theme {
   --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", "Instrument Sans Variable", sans-serif;
-  --color-pine: #17473d;
-  --color-pine-dark: #0f332c;
-  --color-ink: #17302b;
-  --color-soft: #566b65;
-  --color-mist: #f1f4f1;
-  --color-line: #d9e0db;
-  --color-tag: #f5bd3d;
+  --color-signal: #ffcf0a;
+  --color-signal-deep: #f0bf00;
+  --color-signal-soft: #fff4c4;
+  --color-ink: #171614;
+  --color-soft: #5d5b55;
+  --color-field: #f4f4f1;
+  --color-line: #dbdad4;
+  --color-go: #0a6b40;
+  --color-go-soft: #e2f3e9;
+  --color-stop: #b01f17;
+  --color-stop-soft: #fdebe9;
+  --breakpoint-xs: 28rem;
 }
+
 @layer base {
-  h1, h2, h3 { @apply font-display font-bold tracking-tight text-balance; }
+  html { @apply [color-scheme:light] scroll-smooth; }
+  h1, h2, h3 { @apply font-bold tracking-tight text-balance; }
   button, summary, label[for] { @apply cursor-pointer; }
-  :focus-visible { @apply outline-2 outline-offset-2 outline-pine; }
+  summary { @apply list-none [&::-webkit-details-marker]:hidden; }
+  :focus-visible { @apply outline-3 outline-offset-2 outline-ink; }
 }
+
 @layer components {
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-semibold whitespace-nowrap transition-colors disabled:opacity-60; }
-  .btn-main { @apply bg-pine text-white hover:bg-pine-dark; }
-  .btn-plain { @apply border border-line bg-white text-ink hover:border-pine; }
-  .field { @apply block w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-ink placeholder:text-soft/70 focus:border-pine; }
-  .label { @apply mb-1.5 block font-medium; }
-  .panel { @apply rounded-2xl bg-white p-5 sm:p-7; }
-  .chip { @apply inline-block rounded-md px-2 py-0.5 text-sm font-medium whitespace-nowrap; }
-  .nav { @apply rounded-lg px-3 py-2 font-medium whitespace-nowrap text-soft hover:text-ink aria-[current=page]:bg-mist aria-[current=page]:text-ink; }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-transparent px-4.5 py-2.5 font-semibold whitespace-nowrap transition-colors disabled:opacity-55; }
+  .btn-main { @apply bg-ink text-white hover:bg-black; }
+  .btn-signal { @apply bg-signal text-ink hover:bg-signal-deep; }
+  .btn-plain { @apply border-ink/25 bg-white text-ink hover:border-ink; }
+  .btn-stop { @apply border-stop/40 bg-white text-stop hover:border-stop; }
+  .link { @apply font-semibold underline decoration-ink/35 decoration-2 underline-offset-4 hover:decoration-ink; }
+  .field { @apply block min-h-11 w-full rounded-lg border border-ink/25 bg-white px-3.5 py-2.5 text-ink placeholder:text-soft/75 hover:border-ink/50 focus:border-ink; }
+  .label { @apply mb-1.5 block font-semibold; }
+  .hint { @apply mt-1.5 text-sm text-soft; }
+  .sheet { @apply rounded-2xl bg-white p-5 sm:p-7; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold whitespace-nowrap; }
+  .icon { @apply inline-block size-5 shrink-0 fill-current; }
+
+  /* fotoğraf: çerçevenin ölçüsü sabit, eşya kesilmeden içine sığar */
+  .frame { @apply relative block overflow-hidden rounded-xl bg-field; }
+  .frame > .photo { @apply absolute inset-0 size-full object-contain; }
+
+  /* emanet etiketi: üst köşeleri kesik, delikli */
+  .tag { @apply relative inline-block bg-white pt-5 text-center text-ink; clip-path: polygon(0.6rem 0, calc(100% - 0.6rem) 0, 100% 0.6rem, 100% 100%, 0 100%, 0 0.6rem); }
+  .tag::before { @apply absolute top-1.5 left-1/2 size-2 -translate-x-1/2 rounded-full bg-ink content-['']; }
+
+  /* teslim fişi: iki yanında koçan çentiği */
+  .stub { mask: radial-gradient(circle 0.7rem at 0 50%, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 0.7rem at 100% 50%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat; }
+
+  /* aday seçimi: hangisi işaretliyse onun fotoğrafı ve bilgisi görünür */
+  .pane { @apply hidden; }
+  .picks:has(.pick-1:checked) .pane-1, .picks:has(.pick-2:checked) .pane-2, .picks:has(.pick-3:checked) .pane-3 { @apply block; }
+}
+
+/* askıdaki eşyalar açılışta sallanıp durur */
+@keyframes sway {
+  0% { transform: rotate(var(--sway, 5deg)); }
+  25% { transform: rotate(calc(var(--sway, 5deg) * -0.6)); }
+  50% { transform: rotate(calc(var(--sway, 5deg) * 0.35)); }
+  75% { transform: rotate(calc(var(--sway, 5deg) * -0.15)); }
+  100% { transform: rotate(0); }
+}
+.sway { transform-origin: 50% 0; animation: sway 3.2s ease-in-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .sway { animation: none; }
+  html { scroll-behavior: auto; }
 }

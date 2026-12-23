@@ -46,14 +46,17 @@ _gensalt = passwords.bcrypt.gensalt
 class FakeExtractor:
     """Model yerine rengi vektör olarak kullanır."""
 
-    def extract(self, image, description="", category=""):
+    def extract(self, image, description="", category="", stored=False):
         f = Features(description=description)
         if image is not None:
             rgb = np.array(image, dtype=np.float32).mean(axis=(0, 1))
-            f.clip_img = f.dino = rgb / np.linalg.norm(rgb)
+            f.clip_img = f.dino = (rgb / np.linalg.norm(rgb))[None]
+            f.clip_tile = np.repeat(f.clip_img, 9, axis=0)
+            f.clip_cut = np.repeat(f.clip_img, 26, axis=0) if stored else None
         for name, rgb in COLORS.items():
             if name in description:
-                f.clip_txt = np.array(rgb, dtype=np.float32) / 255
+                f.clip_part = np.array([rgb], dtype=np.float32) / 255
+                f.clip_txt = None if stored else f.clip_part
         return f
 
 
@@ -114,5 +117,5 @@ def staff(db):
     create_user(db, STAFF_EMAIL, "Selin", PASSWORD)
     client = TestClient(app)
     r = client.post("/login", data={"email": STAFF_EMAIL, "password": PASSWORD})
-    assert r.status_code == 200 and r.url.path == "/staff/matches"
+    assert r.status_code == 200 and r.url.path == "/staff"
     return client

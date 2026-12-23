@@ -1,72 +1,75 @@
 {% extends "base.html" %}
-{% import "macros.html" as ui with context %}
 {% block title %}Eşleşmeler{% endblock %}
-{% macro found_card(m) %}
+{% macro facts(m, email) %}
   {% set i = m.found_item %}
-  <div class="flex flex-col">
-    <a class="relative block" href="{{ photo_url(i, false) }}" target="_blank" title="Büyük göster">
-      <img class="aspect-[4/3] w-full rounded-xl object-cover" src="{{ photo_url(i) }}" alt="{{ i.title }}">
-      <span class="absolute top-2.5 left-2.5">{{ ui.score_badge(m.score) }}</span>
-    </a>
-    <p class="mt-3 font-semibold">{{ i.title }}</p>
-    {% if i.description %}<p class="mt-1 leading-relaxed whitespace-pre-line">{{ i.description }}</p>{% endif %}
-    <p class="mt-1 text-sm text-soft">{{ i.location }}, {{ i.found_at|tarih }}</p>
-    {{ ui.category_note(i, m.lost_report) }}
-    <div class="mt-4">{{ ui.breakdown(m.breakdown) }}</div>
-    <div class="mt-auto grid gap-2 pt-5">
-      <form method="post" action="/staff/matches/{{ m.id }}/confirm" data-confirm="{{ i.title }} bu ilanla eşleştirilsin mi? {{ m.lost_report.email }} adresine e-posta gidecek." data-busy="E-posta gönderiliyor…"><button class="btn btn-main w-full">Bununla eşleştir</button></form>
-      <form method="post" action="/staff/matches/{{ m.id }}/reject"><button class="btn btn-plain w-full">Bu eşya değil</button></form>
-    </div>
+  <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+    <div class="min-w-0"><p class="text-sm font-semibold text-soft">{{ i|no }}</p><h3 class="text-xl wrap-anywhere">{{ i.title }}</h3></div>
+    {{ ui.score_badge(m.score) }}
+  </div>
+  <p class="mt-1 text-soft">{{ i.location }}, {{ i.found_at|gun }}</p>
+  {{ ui.category_note(i, m.lost_report) }}
+  {% if i.description %}<p class="mt-3 leading-relaxed whitespace-pre-line wrap-anywhere">{{ i.description }}</p>{% endif %}
+  <div class="mt-5 border-t border-line pt-5">{{ ui.reasons(m.breakdown) }}</div>
+  <div class="mt-6 grid gap-2.5">
+    <form method="post" action="/staff/matches/{{ m.id }}/confirm" data-confirm="{{ i.title }} bu ilanla eşleştirilsin mi? {{ email }} adresine e-posta gidecek." data-busy="E-posta gönderiliyor…"><button class="btn btn-main min-h-12 w-full">Bununla eşleştir</button></form>
+    <form method="post" action="/staff/matches/{{ m.id }}/reject"><button class="btn btn-plain w-full">Bu eşya değil</button></form>
   </div>
 {% endmacro %}
+{% macro report_info(r, size) %}
+  <div class="flex items-center gap-2.5">{{ ui.category_icon(r.category, "size-7") }}<h2 class="text-xl">{{ r.category }}</h2><span class="chip ml-auto bg-ink text-white">İlan</span></div>
+  {% if r.description %}<p class="mt-3 text-lg leading-relaxed whitespace-pre-line wrap-anywhere {{ size }}">{{ r.description }}</p>{% endif %}
+  <p class="mt-3 text-soft">{{ ui.when_where(r.location, r.lost_from, r.lost_to) }}</p>
+  <p class="text-soft wrap-anywhere">{{ r.email }}</p>
+  <a class="link mt-3 inline-block" href="/staff/search?report={{ r.id }}">Depoda ara</a>
+{% endmacro %}
 {% block content %}
-<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-  <div>
-    <h1 class="text-3xl">Eşleşmeler</h1>
-    <p class="mt-2 text-soft">Depoda {{ counts.stored }} eşya, {{ counts.open }} açık ilan, {{ counts.returned }} teslim</p>
-  </div>
-  <a class="btn btn-main" href="/staff/found/new">Eşya kaydet</a>
+<div class="mb-7">
+  <h1 class="text-3xl sm:text-4xl">Eşleşmeler</h1>
+  {% if groups %}<p class="mt-2 max-w-3xl text-lg text-pretty text-soft">İlanı adayla karşılaştırın. Aynı eşyaysa eşleştirin, sahibine <span class="whitespace-nowrap">e-posta</span> gider.</p>{% endif %}
 </div>
-{% if not groups and counts.open %}{{ ui.empty("Karar bekleyen eşleşme yok", "Açık ilanlar için aday çıkmadı. Eşyayı depoda kendiniz arayıp ilanla eşleştirebilirsiniz.", "/staff/reports", "İlanları gör") }}
+{% if not groups and open_reports %}{{ ui.empty("Karar bekleyen eşleşme yok", "Açık ilanlar için aday çıkmadı. Eşyayı depoda kendiniz arayıp ilanla eşleştirebilirsiniz.", "/staff/reports", "İlanları gör") }}
 {% elif not groups %}{{ ui.empty("Karar bekleyen eşleşme yok", "Yeni bir eşya ya da ilan geldiğinde benzerler burada çıkar.") }}{% endif %}
 <div class="space-y-6">
   {% for g in groups %}
     {% set r = g.report %}
-    <article class="panel">
+    <article class="picks sheet scroll-mt-4 target:outline-3 target:outline-ink" id="ilan-{{ r.id }}">
       {% if g.close %}
-        <p class="mb-6 rounded-lg bg-amber-100 px-4 py-3 text-amber-950"><strong>Bu eşyalar birbirine çok benziyor.</strong> Puana güvenmeyin; onaylamadan önce tarifteki renk, yazı ve işaretleri fotoğraflarla karşılaştırın.</p>
+        <p class="mb-6 flex items-start gap-3 rounded-lg bg-signal-soft px-4 py-3">{{ ui.icon("uyari") }}<span><strong>Bu eşyalar birbirine çok benziyor.</strong> Puana güvenmeyin; onaylamadan önce tarifteki renk, yazı ve işaretleri fotoğraflarla karşılaştırın.</span></p>
       {% endif %}
-      <div class="grid items-stretch gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="flex flex-col">
-          {% if r.image_path %}<a href="{{ photo_url(r, false) }}" target="_blank" title="Büyük göster"><img class="aspect-[4/3] w-full rounded-xl object-cover" src="{{ photo_url(r) }}" alt="İlan fotoğrafı"></a>
-          {% else %}<div class="flex aspect-[4/3] items-center justify-center rounded-xl bg-mist px-6 text-center text-soft">Fotoğraf yok, yalnızca tarif</div>{% endif %}
-          <div class="mt-3">{{ ui.report_info(r) }}</div>
-          <div class="mt-auto pt-5"><a class="btn btn-plain w-full" href="/staff/search?report={{ r.id }}">Depoda ara</a></div>
-        </div>
-        {% for m in g.matches %}{{ found_card(m) }}{% endfor %}
+      <div class="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_20rem]">
+        <section class="contents lg:block" aria-label="İlan">
+          {% if r.image_path %}
+            <a class="frame order-1 aspect-square" href="{{ photo_url(r, false) }}" target="_blank" title="Büyük göster">{{ ui.report_photo(r) }}</a>
+            <div class="order-4 col-span-2 lg:mt-5">{{ report_info(r, "") }}</div>
+          {% else %}
+            <div class="order-1 col-span-2 rounded-xl bg-signal-soft p-5 sm:p-7 lg:min-h-full">{{ report_info(r, "sm:text-xl") }}</div>
+          {% endif %}
+        </section>
+        <section class="contents lg:block" aria-label="Adaylar">
+          <div class="order-2 {{ '' if r.image_path else 'col-span-2' }}">
+            {% for m in g.matches %}<div class="pane pane-{{ loop.index }}"><a class="frame aspect-square" href="{{ photo_url(m.found_item, false) }}" target="_blank" title="Büyük göster">{{ ui.item_photo(m.found_item) }}</a></div>{% endfor %}
+          </div>
+          {# tek adayda da seçili olması gerekir, gizli kalır #}
+          <div class="order-3 col-span-2 lg:mt-4 {{ '' if g.matches|length > 1 else 'hidden' }}">
+            <fieldset class="grid grid-cols-3 gap-2.5">
+              <legend class="mb-2 font-semibold">{{ g.matches|length }} aday var, sırayla seçip bakın</legend>
+              {% for m in g.matches %}
+                <label class="relative cursor-pointer overflow-hidden rounded-xl border-2 border-line outline-ink hover:border-ink/50 has-checked:border-ink has-checked:bg-signal has-focus-visible:outline-3 has-focus-visible:outline-offset-2">
+                  <span class="frame aspect-square rounded-none max-lg:aspect-[4/3]">{{ ui.item_photo(m.found_item) }}</span>
+                  <span class="block py-1 text-center text-sm font-semibold tabular-nums">%{{ [m.score|yuzde, 99]|min }}</span>
+                  <input class="pick-{{ loop.index }} absolute inset-0 cursor-pointer opacity-0" type="radio" name="aday-{{ r.id }}" aria-label="{{ m.found_item.title }}, yüzde {{ m.score|yuzde }} benzer" {% if loop.first %}checked{% endif %}>
+                </label>
+              {% endfor %}
+            </fieldset>
+            {% if g.hidden %}<p class="hint">Daha düşük puanlı {{ g.hidden }} aday var. Yukarıdakilerden birini eleyince sıradaki görünür.</p>{% endif %}
+          </div>
+        </section>
+        <section class="order-5 col-span-2 lg:col-span-1" aria-label="Seçili aday">
+          {% for m in g.matches %}<div class="pane pane-{{ loop.index }}">{{ facts(m, r.email) }}</div>{% endfor %}
+        </section>
       </div>
-      {% if g.hidden %}<p class="mt-5 text-sm text-soft">Daha düşük puanlı {{ g.hidden }} aday var. Yukarıdakilerden birini eleyince sıradaki görünür.</p>{% endif %}
     </article>
   {% endfor %}
 </div>
 {{ ui.pager(page, pages) }}
-{% if confirmed %}
-  <h2 class="mt-12 text-2xl">Teslim bekleyenler</h2>
-  <p class="mt-1.5 mb-4 text-soft">Eşyayı vermeden önce gelen kişiye teslim kodunu sorun.</p>
-  <ul class="divide-y divide-line rounded-2xl bg-white px-5">
-    {% for m in confirmed %}
-      <li class="flex flex-wrap items-center gap-4 py-4">
-        <img class="size-16 rounded-lg object-cover" src="{{ photo_url(m.found_item) }}" alt="">
-        <div class="min-w-48 flex-1"><p class="font-semibold">{{ m.found_item.title }}</p><p class="text-sm">Teslim kodu <strong class="tracking-wider tabular-nums">{{ m.lost_report.pickup_code }}</strong></p>
-          <p class="text-sm text-soft wrap-anywhere">{{ m.lost_report.email }}</p>
-          {% set mail = m.notifications|selectattr("kind", "equalto", "match_confirmed")|first %}
-          {% if mail and mail.sent_at %}<p class="text-sm text-soft">E-posta gönderildi, {{ mail.sent_at.strftime("%d.%m.%Y %H:%M") }}</p>
-          {% else %}<p class="text-sm text-red-800">E-posta gönderilemedi.</p>
-            <form method="post" action="/staff/matches/{{ m.id }}/mail" data-busy="Gönderiliyor…"><button class="text-sm font-semibold text-pine underline underline-offset-4">Yeniden gönder</button></form>{% endif %}</div>
-        <form method="post" action="/staff/matches/{{ m.id }}/undo" data-confirm="Eşleşme geri alınsın mı? İlan yeniden açılır, {{ m.lost_report.email }} adresine haber verilir." data-busy="Geri alınıyor…"><button class="btn btn-plain">Geri al</button></form>
-        <form method="post" action="/staff/found/{{ m.found_item.id }}/returned" data-confirm="{{ m.found_item.title }} teslim edildi mi? Bu işlem geri alınamaz."><button class="btn btn-plain">Teslim edildi</button></form>
-      </li>
-    {% endfor %}
-  </ul>
-{% endif %}
 {% endblock %}

@@ -13,12 +13,30 @@ from sqlalchemy.orm import Session
 
 from lostfound.config import get_settings
 from lostfound.db.models import CATEGORIES, FoundItem, LostReport, User
-from lostfound.db.session import get_db
-from lostfound.images import MAX_BYTES, open_upload, small_copy
+from lostfound.db.session import SessionLocal, get_db
+from lostfound.images import MAX_BYTES, item_view, open_upload, small_copy
+from lostfound.matching.desk import count_decisions, count_pickups
 
-SIGNALS = {"dino": "Görünüm", "clip_img": "Genel benzerlik", "clip_txt": "Tarif", "ocr": "Üzerindeki yazı"}
+SIGNALS = {
+    "clip_txt": "Tarif",
+    "color": "Tarifteki renk",
+    "clip_tile": "Ayrıntılar",
+    "clip_img": "Genel görünüm",
+    "dino": "Biçim",
+    "ocr": "Üzerindeki yazı",
+}
+LEVELS = ((0.75, "çok benziyor"), (0.5, "benziyor"), (0.25, "az benziyor"), (0, "benzemiyor"))
+CATEGORY_ICONS = dict(
+    zip(
+        CATEGORIES,
+        "cuzdan anahtar canta elektronik matara gozluk kirtasiye giyim taki semsiye diger".split(),
+        strict=True,
+    )
+)
+MONTHS = "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split()
 STATUS = {
     "stored": "Depoda",
+    "claimed": "Sahibi bulundu",
     "returned": "Teslim edildi",
     "open": "Aranıyor",
     "matched": "Bulundu",
@@ -40,16 +58,44 @@ def photo_url(record: FoundItem | LostReport, small: bool = True) -> str:
     return f"/images/{kind}/{record.id}?v={record.image_path[:8]}" + ("&small=1" if small else "")
 
 
+def format_day(day: date) -> str:
+    """bugün, dün, 21 Aralık; başka yıldaysa yılıyla."""
+    past = (date.today() - day).days
+    if past in (0, 1):
+        return ("bugün", "dün")[past]
+    text = f"{day.day} {MONTHS[day.month - 1]}"
+    return text if day.year == date.today().year else f"{text} {day.year}"
+
+
+def format_days(first: date, last: date) -> str:
+    """Kayıp tarihi bir gün ya da bir aralık: 17-18 Aralık."""
+    if first == last:
+        return format_day(last)
+    if (first.year, first.month) == (last.year, last.month) and (date.today() - last).days > 1:
+        return f"{first.day}-{format_day(last)}"
+    return f"{format_day(first)} ile {format_day(last)} arası"
+
+
+def level(value: float) -> tuple[int, str]:
+    """Benzerliğin dört basamaklı karşılığı ve yazısı."""
+    step = next(n for n, (least, _) in enumerate(LEVELS) if value >= least)
+    return len(LEVELS) - step, LEVELS[step][1]
+
+
 templates = Jinja2Templates(Path(__file__).parent / "templates")
 templates.env.globals.update(
     categories=CATEGORIES,
+    category_icons=CATEGORY_ICONS,
     signals=SIGNALS,
+    level=level,
+    days=format_days,
     status_names=STATUS,
     today=date.today,
     static_url=static_url,
     photo_url=photo_url,
 )
-templates.env.filters["tarih"] = lambda d: d.strftime("%d.%m.%Y")
+templates.env.filters["gun"] = format_day
+templates.env.filters["no"] = lambda record: f"No {record.id:03}"
 templates.env.filters["yuzde"] = lambda v: round(v * 100)
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -84,6 +130,9 @@ Staff = Annotated[User, Depends(current_user)]
 
 def render(request: Request, name: str, user: User | None, status_code: int = 200, **context):
     context["flash"] = request.session.pop("flash", None)
+    if user:  # menüde bekleyen iş sayısı
+        with SessionLocal() as db:
+            context["waiting"] = {"/staff/matches": count_decisions(db), "/staff/handover": count_pickups(db)}
     return templates.TemplateResponse(request, name, {"user": user, **context}, status_code=status_code)
 
 
@@ -112,7 +161,12 @@ def send_photo(name: str | None, small: bool) -> FileResponse:
     if path is None or not path.is_file():
         raise HTTPException(404, "Fotoğraf bulunamadı.")
     # adres fotoğrafa özel (?v=), aynı adresin içeriği değişmez
-    return FileResponse(small_copy(name) if small else path, headers={"Cache-Control": "private, max-age=604800"})
+    cache = "private, max-age=604800"
+    if small:
+        path = item_view(name)
+        if path is None:  # eşyaya yakınlaştırılmış kopya model çalışınca gelir
+            path, cache = small_copy(name), "no-cache"
+    return FileResponse(path, headers={"Cache-Control": cache})
 
 
 def read_photo(photo: UploadFile | None) -> Image.Image | None:

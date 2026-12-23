@@ -52,7 +52,7 @@ Bir kez yapmak yeter.
    ✅ İki satır çıkar, sonlarında `Started` ya da `Running` yazar.
 5. Yarım dakika bekleyin, sonra tarayıcıda <http://localhost:8000> adresini açın.
 
-   ✅ "Kaybettiğiniz eşyayı birlikte bulalım" yazan sayfa açılır.
+   ✅ "Kaybettiğiniz eşya bizde olabilir" yazan sayfa açılır.
 
 Komut penceresini kapatmayın, birazdan bir kez daha gerekecek. Bir şey ters giderse
 [Sorun çıkarsa](#sorun-çıkarsa) bölümüne bakın.
@@ -85,7 +85,8 @@ Rehberde 🟡 gördüğünüz adımı 1. pencerede, 🟢 gördüğünüz adımı
    ```
 4. **Giriş yap**'a basın.
 
-   ✅ **Eşleşmeler** sayfası açılır. Üstte **Eşleşmeler**, **Eşyalar**, **İlanlar** ve **Ara** menüsü görünür.
+   ✅ **Genel bakış** sayfası açılır. Menüde **Eşleşmeler**, **Teslim**, **Eşyalar** ve **İlanlar** görünür. Menü
+   pencere genişse üstte, darsa en alttadır.
 
 "E-posta veya şifre hatalı." yazarsa bu kurulumda hazır hesap yoktur. Komut penceresinde kendinize bir hesap açın:
 
@@ -98,10 +99,10 @@ docker compose exec app python scripts/create_staff.py test@ornek.com "Test Gör
 
 ### 🟢 Depoda üç eşya hazır olsun
 
-Üst menüden **Eşyalar**'a basın. Aşağıdaki üç eşya listedeyse ve üçünün de altında **Depoda** yazıyorsa
+Menüden **Eşyalar**'a basın. Aşağıdaki üç eşya listedeyse ve üçünün de altında **Depoda** yazıyorsa
 [Test 1](#test-1-kayıp-anahtarlık)'e geçin. Listede başka eşyalar da olabilir, onlara dokunmayın.
 
-Eksik olan varsa **Eşya kaydet** düğmesiyle ekleyin. Fotoğraflar proje klasöründe `docs\test-fotograflari` içindedir.
+Eksik olan varsa üstteki sarı **Eşya kaydet** düğmesiyle ekleyin. Fotoğraflar proje klasöründe `docs\test-fotograflari` içindedir.
 
 | Eşya adı | Fotoğraf | Kategori | Bulunduğu yer | Bulunma tarihi |
 |---|---|---|---|---|
@@ -120,17 +121,18 @@ Eksik olan varsa **Eşya kaydet** düğmesiyle ekleyin. Fotoğraflar proje klas�
 
    | No | Alan | Ne yapılacak |
    |---|---|---|
-   | 1 | Fotoğraf | Kutuya tıklayın, `docs\test-fotograflari` klasöründen **1-kayip-anahtarlik.jpg** dosyasını seçin |
-   | 2 | Tarif | `Metal halkada iki gümüş anahtar ve turuncu gagalı sarı ördek var` |
-   | 3 | Kategori | Anahtar |
+   | 1 | Ne kaybettiniz? | Anahtar |
+   | 2 | Fotoğraf | Kutuya tıklayın, `docs\test-fotograflari` klasöründen **1-kayip-anahtarlik.jpg** dosyasını seçin |
+   | 3 | Tarif | `Metal halkada iki gümüş anahtar ve turuncu gagalı sarı ördek var` |
    | 4 | Nerede kaybettiniz? | `Kütüphane` |
    | 5 | En erken tarih | **Dünün** tarihi. En geç tarih boş kalsın |
    | 6 | E-posta adresiniz | **Kendi adresiniz**, resimdeki değil |
 3. **İlanı yayınla**'ya basın (7).
 
-   ✅ Üstte "İlanınız alındı.", aşağıda "Eşleşme olursa e-posta ile bilgilendirileceksiniz." yazar.
+   ✅ Üstte "İlanınız alındı.", sarı bölümde "Eşleşme olursa e-posta ile bilgilendirileceksiniz." yazar.
 
-Bu sayfayı açık bırakın. Adresi yalnızca bu ilana özeldir; ilan sahibi ilanına hep bu adresle girer.
+Bu sayfayı açık bırakın. Adresi yalnızca bu ilana özeldir; ilan sahibi ilanına hep bu adresle girer. **Bağlantıyı
+kopyala** düğmesi bu adresi saklamak içindir.
 
 ![Doldurulmuş ilan formu, alanlar 1'den 7'ye numaralı](images/test/2-ilan-formu.jpg)
 
@@ -142,13 +144,13 @@ Bu sayfayı açık bırakın. Adresi yalnızca bu ilana özeldir; ilan sahibi il
    | No | Alan | Ne yapılacak |
    |---|---|---|
    | 1 | Fotoğraf | **1-bulunan-anahtarlik.jpg** dosyasını seçin |
-   | 2 | Eşya adı | `Sarı ördekli anahtarlık` |
-   | 3 | Kategori | Anahtar |
+   | 2 | Kategori | Anahtar |
+   | 3 | Eşya adı | `Sarı ördekli anahtarlık` |
    | 4 | Bulunduğu yer | `Ana giriş önü` |
    | 5 | Bulunma tarihi | Bugünün tarihi hazır gelir, dokunmayın |
 3. **Eşyayı kaydet**'e basın (6).
 
-   ✅ "Sarı ördekli anahtarlık kaydedildi. Açık ilanlarla karşılaştırılıyor." yazar.
+   ✅ "Sarı ördekli anahtarlık kaydedildi" yazar, yanında depo numarası vardır. Eşya listenin başında görünür.
 
 ![Doldurulmuş eşya kayıt formu, alanlar 1'den 6'ya numaralı](images/test/3-esya-formu.jpg)
 
@@ -165,11 +167,12 @@ Bu sayfayı açık bırakın. Adresi yalnızca bu ilana özeldir; ilan sahibi il
 
 ### 1.4 🟢 Eşleştirin
 
-1. Üst menüden **Eşleşmeler**'e basın.
+1. Menüden **Eşleşmeler**'e basın.
 
-   ✅ Solda ilanınız (1), yanında bulunan anahtarlık (2) görünür. Fotoğrafın üstünde yaklaşık "%97 benzer" yazar.
+   ✅ Solda ilanınız (1), yanında bulunan anahtarlık (2) görünür. Anahtarlığın adının yanında yaklaşık "%87 benzer",
+   altında da neyin benzediği yazar.
 2. İki fotoğrafı karşılaştırın: ördek de anahtarlar da aynı.
-3. **Bununla eşleştir**'e basın (3), çıkan soruya **Tamam** deyin.
+3. **Bununla eşleştir**'e basın (3). Açılan soruda yeniden **Bununla eşleştir** deyin.
 
    ✅ "Sarı ördekli anahtarlık eşleştirildi" ile başlayan yazıda e-postanın adresinize gönderildiği yazar.
 
@@ -194,17 +197,19 @@ Projeyi yeni kurduysanız ve e-posta ayarı yapmadıysanız iletiler gerçek kut
 
 ### 1.6 🟢 Teslim edin
 
-1. **Eşleşmeler** sayfasının altındaki **Teslim bekleyenler** bölümünde anahtarlığı bulun.
+Gerçekte burada eşyasını almaya biri gelir ve kodunu söyler.
 
-   ✅ Aynı teslim kodu burada da yazar (1). Gerçekte görevli bu kodu, eşyayı almaya gelen kişiye sorar.
-2. **Teslim edildi**'ye basın (2), çıkan soruya **Tamam** deyin.
+1. Menüden **Teslim**'e basın. E-postadaki kodu **Teslim kodu** alanına yazıp **Bul**'a basın (1).
+
+   ✅ Anahtarlık, fotoğrafı ve depo numarasıyla çıkar.
+2. **Teslim edildi**'ye basın (2). Açılan soruda yeniden **Teslim edildi** deyin.
 
    ✅ "Sarı ördekli anahtarlık teslim edildi olarak işaretlendi." yazar.
 3. 🟡 İlan sayfasını **F5** ile yenileyin.
 
    ✅ "Eşyanız teslim edildi." yazar.
 
-![Teslim bekleyenler: teslim kodu ve Teslim edildi düğmesi](images/test/7-teslim-bekleyenler.jpg)
+![Teslim sayfası: teslim kodu yazılmış, anahtarlık ve Teslim edildi düğmesi çıkmış](images/test/7-teslim.jpg)
 
 ## Test 2: Fotoğrafsız ilan, birbirine benzeyen iki kartlık
 
@@ -215,17 +220,18 @@ görevli verir ve yanlış karar geri alınabilir.
 
 1. **Yeni ilan ver**'e basın.
 
-   ✅ Tarif alanında, fotoğrafı olmayan kişinin neleri yazması gerektiği görünür (resimde 1).
-2. Kısa bir tarif yetiyor mu, deneyin: Tarif alanına `siyah kartlık` yazıp (2) **İlanı yayınla**'ya basın (3).
+   ✅ Tarif alanının altında, fotoğrafı olmayan kişinin neleri yazması gerektiği görünür (resimde 1).
+2. Kısa bir tarif yetiyor mu, deneyin: **Cüzdan / kartlık**'ı seçin, Tarif alanına `siyah kartlık` yazıp (2)
+   **İlanı yayınla**'ya basın (3).
 
    ✅ Form gitmez, tarayıcı "Fotoğraf yoksa en az 5 kelimeyle tarif edin" diye uyarır.
 3. Formu ayrıntılı bir tarifle doldurun:
 
    | Alan | Ne yapılacak |
    |---|---|
+   | Ne kaybettiniz? | Cüzdan / kartlık |
    | Fotoğraf | Boş bırakın |
    | Tarif | `Siyah deri kartlık. Sağ altında çapa işareti, sol altında iki çizik var` |
-   | Kategori | Cüzdan / kartlık |
    | Nerede kaybettiniz? | `Kafeterya` |
    | En erken tarih | **18.12.2026** (tam bu tarih) |
    | E-posta adresiniz | Kendi adresiniz |
@@ -233,28 +239,30 @@ görevli verir ve yanlış karar geri alınabilir.
 
    ✅ "İlanınız alındı." yazar. Adayları yalnızca görevli görür.
 
-![Fotoğrafsız ilan formu: neleri yazmak gerektiğini söyleyen kutu, tarif alanı ve İlanı yayınla düğmesi](images/test/8-fotografsiz-ilan.jpg)
+![Fotoğrafsız ilan formu: tarif alanı, neleri yazmak gerektiğini söyleyen kutu ve İlanı yayınla düğmesi](images/test/8-fotografsiz-ilan.jpg)
 
 ### 2.2 🟢 Doğru kartlığı seçin
 
 1. **Eşleşmeler**'e basın. Başka ilanlar da varsa yalnızca az önce verdiğiniz, çapa işaretli ilana bakın.
 
-   ✅ "Bu eşyalar birbirine çok benziyor." uyarısı (1) ve iki aday görünür: **Siyah kartlık** yaklaşık %73,
-   **Çizikli siyah kartlık** yaklaşık %67.
-2. Fotoğraflara tıklayın, büyük hâli yeni sekmede açılır. İşaretlere bakın (resimde sarı daireler): birinde **yıldız**,
-   diğerinde **çapa ve iki çizik** var. İlanda çapa ve çizik yazıyordu, yani puanı düşük olan doğru.
-3. **Siyah kartlık**'ın altındaki **Bu eşya değil**'e basın (2).
+   ✅ "Bu eşyalar birbirine çok benziyor." uyarısı (1) ve "2 aday var, sırayla seçip bakın" yazısı görünür. Puanlar
+   neredeyse aynıdır: **Siyah kartlık** yaklaşık %65, **Çizikli siyah kartlık** yaklaşık %62.
+2. Altta duran iki küçük fotoğrafa (2) sırayla tıklayın, seçtiğiniz aday büyük görünür. Büyük fotoğrafa tıklarsanız
+   yeni sekmede daha da büyür. Üzerlerindeki işaretlere bakın: birinde **yıldız**, diğerinde **çapa ve iki çizik**
+   var. İlanda çapa ve çizik yazıyordu, yani puanı düşük olan doğru.
+3. **Siyah kartlık** seçiliyken **Bu eşya değil**'e basın (3).
 
-   ✅ "Aday elendi." yazar, ekranda yalnızca Çizikli siyah kartlık kalır.
-4. **Çizikli siyah kartlık**'ın altındaki **Bununla eşleştir**'e basın (3), soruya **Tamam** deyin.
+   ✅ "Aday elendi." yazar, ilanda yalnızca Çizikli siyah kartlık kalır.
+4. Onun için **Bununla eşleştir**'e basın, soruda yeniden **Bununla eşleştir** deyin.
 
    ✅ "Çizikli siyah kartlık eşleştirildi" yazar, kutunuza yeni bir e-posta gelir.
 
-![İki benzer kartlık: birinde yıldız, diğerinde çapa ve iki çizik; üstte sarı uyarı](images/test/9-benzer-esyalar.jpg)
+![Birbirine benzeyen iki kartlık: üstte uyarı, altta seçilecek iki küçük fotoğraf, sağda düğmeler](images/test/9-benzer-esyalar.jpg)
 
 ### 2.3 🟢 Kararı geri alın
 
-1. **Teslim bekleyenler** bölümünde Çizikli siyah kartlık'ın satırındaki **Geri al**'a basın, soruya **Tamam** deyin.
+1. Menüden **Teslim**'e basın. **Teslim bekleyenler** bölümünde Çizikli siyah kartlık'ın altındaki **Geri al**'a
+   basın, soruda yeniden **Geri al** deyin.
 
    ✅ "Eşleşme geri alındı, ilan yeniden açık." yazar.
 
@@ -265,10 +273,10 @@ görevli verir ve yanlış karar geri alınabilir.
 
 ### 2.4 🟡 İlanı kapatıp silin
 
-1. **İlanı kapat**'a basın, soruya **Tamam** deyin.
+1. **İlanı kapat**'a basın, soruda yeniden **İlanı kapat** deyin.
 
    ✅ "İlan kapatıldı." yazar.
-2. **Sil**'e basın, soruya **Tamam** deyin.
+2. **Sil**'e basın, soruda yeniden **Sil** deyin.
 
    ✅ "İlan silindi." yazar ve boş ilan formu açılır.
 
@@ -282,9 +290,9 @@ görevli verir ve yanlış karar geri alınabilir.
 
    | Alan | Ne yapılacak |
    |---|---|
+   | Ne kaybettiniz? | Şemsiye |
    | Fotoğraf | Boş bırakın |
    | Tarif | `Lacivert üzerine beyaz puantiyeli, kırmızı saplı katlanır şemsiye` |
-   | Kategori | Şemsiye |
    | Nerede kaybettiniz? | `Giriş holü` |
    | En erken tarih | **Bugünün** tarihi |
    | E-posta adresiniz | Kendi adresiniz |
@@ -294,32 +302,32 @@ görevli verir ve yanlış karar geri alınabilir.
 
 ### 3.2 🟢 Şemsiyeyi kendiniz bulun
 
-1. Üst menüden **İlanlar**'a basın.
+1. Menüden **Genel bakış**'a basın.
 
-   ✅ En üstteki şemsiye ilanında "Aday yok" yazar. Şemsiye depoda ama bugünden önce bulunmuş; sistem, kayıp tarihinden
-   önce bulunan eşyaları karşılaştırmaz. Yani ilan sahibi tarihi yanlış hatırlıyor.
-2. Bu ilandaki **Depoda ara**'ya basın.
+   ✅ Şemsiye ilanı **Adayı çıkmayan ilanlar** bölümündedir. Şemsiye depoda ama bugünden önce bulunmuş; sistem, kayıp
+   tarihinden önce bulunan eşyaları karşılaştırmaz. Yani ilan sahibi tarihi yanlış hatırlıyor.
+2. Bu ilanın yanındaki **Depoda ara**'ya basın.
 
-   ✅ Puantiyeli şemsiye yaklaşık "%84 benzer" olarak çıkar. Altında kırmızıyla "İlandaki kayıp tarihinden önce bulunmuş"
+   ✅ Puantiyeli şemsiye yaklaşık "%94 benzer" olarak çıkar. Altında kırmızıyla "İlandaki kayıp tarihinden önce bulunmuş"
    yazar (1).
-3. **Bununla eşleştir**'e basın (2), soruya **Tamam** deyin.
+3. **Bununla eşleştir**'e basın (2), soruda yeniden **Bununla eşleştir** deyin.
 
    ✅ "Puantiyeli şemsiye eşleştirildi" yazar, kutunuza e-posta gelir.
-4. Şemsiyenin satırındaki **Geri al**'a basın, soruya **Tamam** deyin. Şemsiye depoya döner, böylece testi sonra
-   yeniden yapabilirsiniz.
+4. Menüden **Teslim**'e basın. Şemsiyenin altındaki **Geri al**'a basın, soruda yeniden **Geri al** deyin. Şemsiye
+   depoya döner, böylece testi sonra yeniden yapabilirsiniz.
 
    ✅ "Eşleşme geri alındı, ilan yeniden açık." yazar.
 
-![İlan için eşya arama sayfası: şemsiye, tarih uyarısı ve Bununla eşleştir düğmesi](images/test/10-depoda-ara.jpg)
+![İlan için depoda arama: şemsiye, tarih uyarısı ve Bununla eşleştir düğmesi](images/test/10-depoda-ara.jpg)
 
 ### 3.3 🟢 İlanı görevli olarak kapatın
 
 İlan sahibi ilanının adresini kaybederse görevli onun yerine kapatıp silebilir.
 
-1. **İlanlar**'a basın. Şemsiye ilanında **İlanı kapat**'a basın, soruya **Tamam** deyin.
+1. Menüden **İlanlar**'a basın. Şemsiye ilanında **İlanı kapat**'a basın, soruda yeniden **İlanı kapat** deyin.
 
-   ✅ "İlan kapatıldı." yazar.
-2. Aynı ilanda **Sil**'e basın, soruya **Tamam** deyin.
+   ✅ "İlan kapatıldı." yazar, ilan **Kapandı** sekmesinde görünür.
+2. Aynı ilanda **Sil**'e basın, soruda yeniden **Sil** deyin.
 
    ✅ "İlan silindi." yazar.
 3. 🟡 Şemsiye ilanının sayfasını **F5** ile yenileyin.
@@ -330,11 +338,11 @@ görevli verir ve yanlış karar geri alınabilir.
 
 | No | Pencere | Ne yapın | Ne görmelisiniz |
 |---|---|---|---|
-| 1 | 🟡 | <http://localhost:8000/lost/new> adresini açın, 1-kayip-anahtarlik.jpg fotoğrafını seçin, başka bir şey yazmadan **İlanı yayınla**'ya basın | Form gitmez, tarayıcı Kategori alanında uyarır. Fotoğraf olduğu için tarif istenmez |
-| 2 | 🟡 | Kategori ve en erken tarihi seçin, e-postaya `deneme@` yazıp **İlanı yayınla**'ya basın | Form gitmez, tarayıcı e-posta alanında uyarır |
+| 1 | 🟡 | <http://localhost:8000/lost/new> adresini açın, 1-kayip-anahtarlik.jpg fotoğrafını seçin, başka bir şey yazmadan **İlanı yayınla**'ya basın | Form gitmez, tarayıcı neyi kaybettiğinizi seçmenizi ister. Fotoğraf olduğu için tarif istenmez |
+| 2 | 🟡 | Anahtar'ı ve en erken tarihi seçin, e-postaya `deneme@` yazıp **İlanı yayınla**'ya basın | Form gitmez, tarayıcı e-posta alanında uyarır |
 | 3 | 🟡 | <http://localhost:8000/staff/matches> adresini açın | "Bu sayfa görevliler içindir, giriş yapın." |
 | 4 | 🟡 | <http://localhost:8000/lost/deneme> adresini açın | "İlan bulunamadı." Başkasının ilanına tahminle girilemez |
-| 5 | 🟢 | **Çıkış**'a basın, **Görevli girişi**'nde yanlış bir şifre yazın | "E-posta veya şifre hatalı." |
+| 5 | 🟢 | Sağ üstteki çıkış simgesine basın, **Görevli girişi**'nde yanlış bir şifre yazın | "E-posta veya şifre hatalı." |
 
 Son satırı bir iki kez denemek yeter: 10 hatalı girişten sonra giriş 15 dakika kapanır.
 
@@ -372,7 +380,7 @@ Testi yapan: ____________________  Tarih: ____________
 | Test 1: ilan verildi, eşya kaydedilince aday çıktı | ☐ | ☐ | |
 | Test 1: onaydan önce ilan sahibi eşyayı görmedi | ☐ | ☐ | |
 | Test 1: e-posta geldi, teslim kodu üç yerde de aynı | ☐ | ☐ | |
-| Test 1: eşya teslim edildi | ☐ | ☐ | |
+| Test 1: kodla bulunan eşya teslim edildi | ☐ | ☐ | |
 | Test 2: kısa tarif kabul edilmedi, ayrıntılı tarifle iki aday çıktı | ☐ | ☐ | |
 | Test 2: iki benzer kartlıktan doğrusu seçildi | ☐ | ☐ | |
 | Test 2: karar geri alındı, ikinci e-posta geldi | ☐ | ☐ | |
@@ -391,8 +399,8 @@ Testi yapan: ____________________  Tarih: ____________
 | Sayfa açılmıyor | Yarım dakika bekleyip **F5**'e basın. Komut penceresine `docker compose ps` yazın, `healthy` görünmeli |
 | "Depodaki eşyalarla karşılaştırma birazdan yapılacak." | Uygulama yeni açılmış, yapay zekâ hazırlanıyor. Hazır olunca karşılaştırma kendiliğinden yapılır, bir dakika bekleyin |
 | Eşleşmeler sayfasında aday çıkmıyor | 10 saniye daha bekleyip **F5**'e basın. Değişmezse ilandaki en erken tarihe bakın, eşyanın bulunma tarihinden sonra olmamalı |
-| Eşya depoda ama yeni ilana aday olmuyor | Başka bir ilanla eşleştirilmiş olabilir. **Eşleşmeler** sayfasının altındaki **Teslim bekleyenler**'e bakın. Oradaki eşya yeni ilanlara ancak **Geri al** denince aday olur |
-| E-posta gelmiyor | Spam klasörüne bakın. Görevli ekranında "E-posta gönderilemedi." yazıyorsa **Yeniden gönder**'e basın; ilan sahibi, eşyanın bulunduğunu e-posta gidince görür |
+| Eşya depoda ama yeni ilana aday olmuyor | Başka bir ilanla eşleştirilmiş olabilir. **Teslim** sayfasındaki **Teslim bekleyenler**'e bakın. Oradaki eşya yeni ilanlara ancak **Geri al** denince aday olur |
+| E-posta gelmiyor | Spam klasörüne bakın. **Teslim** sayfasında "E-posta gönderilemedi." yazıyorsa **Yeniden gönder**'e basın; ilan sahibi, eşyanın bulunduğunu e-posta gidince görür |
 | "Çok fazla hatalı deneme yapıldı." | 15 dakika bekleyip yeniden deneyin |
 | 2. pencere kapandı | Yeni bir gizli pencere açıp yeniden görevli girişi yapın |
 

@@ -1,10 +1,11 @@
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
-from sqlalchemy import func, select
-from sqlalchemy.orm import contains_eager, selectinload
+from sqlalchemy import Select, func, select
+from sqlalchemy.orm import selectinload
 
 from lostfound.config import get_scoring_config
-from lostfound.db.models import OTHER, FoundItem, LostReport, Match
+from lostfound.db.models import CATEGORIES, OTHER, FoundItem, LostReport, Match
 from lostfound.images import save_image
+from lostfound.matching.desk import find_by_code, pickups, reports_without_candidate, stored_by_category, suggestions
 from lostfound.matching.extractor import can_extract, get_extractor
 from lostfound.matching.scorer import Features
 from lostfound.matching.search import search_items
@@ -15,7 +16,7 @@ from lostfound.matching.service import (
     delete_report,
     mark_returned,
     match_by_hand,
-    process_found_item,
+    process_record,
     reject_match,
     resend_mail,
     restore_rejected,
@@ -38,6 +39,7 @@ from lostfound.web.deps import (
 
 router = APIRouter(prefix="/staff")
 GROUPS_PER_PAGE = 10  # bir ilanda dört fotoğrafa kadar çıkar
+RECENT_ITEMS = 6  # genel bakışta görünen son eşyalar
 
 
 def group_by_report(matches: list[Match]) -> list[dict]:
@@ -58,36 +60,53 @@ def group_by_report(matches: list[Match]) -> list[dict]:
     ]
 
 
-@router.get("/matches")
-def matches(request: Request, user: Staff, db: DbSession, page: int = 1):
-    def by_status(status: str, report_status: str) -> list[Match]:
-        query = select(Match).join(FoundItem).join(LostReport)
-        query = query.where(
-            Match.status == status, FoundItem.status == "stored", LostReport.status == report_status
-        )
-        query = query.options(
-            contains_eager(Match.found_item),
-            contains_eager(Match.lost_report),
-            selectinload(Match.notifications),
-        )
-        return list(db.scalars(query.order_by(Match.score.desc())))
+def filter_status(query: Select, model: type[FoundItem] | type[LostReport], status: str) -> Select:
+    """Sekmedeki durum; "all" ya da tanınmayan bir değer hepsini gösterir."""
+    known = {"stored", "returned"} if model is FoundItem else {"open", "matched", "closed"}
+    return query.where(model.status == status) if status in known else query
 
-    counts = {
-        "stored": db.scalar(select(func.count(FoundItem.id)).where(FoundItem.status == "stored")),
-        "open": db.scalar(select(func.count(LostReport.id)).where(LostReport.status == "open")),
-        "returned": db.scalar(select(func.count(FoundItem.id)).where(FoundItem.status == "returned")),
-    }
-    groups = group_by_report(by_status("suggested", "open"))
-    page, pages = fit_page(page, len(groups), GROUPS_PER_PAGE)
+
+def count_by_status(db: DbSession, model: type[FoundItem] | type[LostReport]) -> dict[str, int]:
+    return dict(db.execute(select(model.status, func.count(model.id)).group_by(model.status)).all())
+
+
+@router.get("")
+def overview(request: Request, user: Staff, db: DbSession):
+    """Görevlinin ana sayfası: önce karar ve teslim bekleyenler, sonra depo."""
+    recent = select(FoundItem).where(FoundItem.status == "stored").order_by(FoundItem.id.desc()).limit(RECENT_ITEMS)
     return render(
         request,
-        "staff_matches.html",
+        "staff_home.html",
         user,
-        groups=groups[(page - 1) * GROUPS_PER_PAGE :][:GROUPS_PER_PAGE],
-        page=page,
-        pages=pages,
-        confirmed=by_status("confirmed", "matched"),
-        counts=counts,
+        groups=group_by_report(suggestions(db)),
+        pickups=pickups(db),
+        unmatched=reports_without_candidate(db),
+        open_reports=count_by_status(db, LostReport).get("open", 0),
+        stored=stored_by_category(db),
+        recent=list(db.scalars(recent)),
+    )
+
+
+@router.get("/matches")
+def matches(request: Request, user: Staff, db: DbSession, page: int | None = None, report: int | None = None):
+    groups = group_by_report(suggestions(db))
+    if page is None:  # ilanın adresiyle gelindiyse onun bulunduğu sayfa açılır
+        index = next((n for n, g in enumerate(groups) if g["report"].id == report), 0)
+        page = index // GROUPS_PER_PAGE + 1
+    page, pages = fit_page(page, len(groups), GROUPS_PER_PAGE)
+    shown = groups[(page - 1) * GROUPS_PER_PAGE :][:GROUPS_PER_PAGE]
+    open_reports = db.scalar(select(func.count(LostReport.id)).where(LostReport.status == "open"))
+    return render(
+        request, "staff_matches.html", user, groups=shown, page=page, pages=pages, open_reports=open_reports
+    )
+
+
+@router.get("/handover")
+def handover(request: Request, user: Staff, db: DbSession, code: str = ""):
+    """Gelen kişinin söylediği teslim koduyla eşyası bulunur."""
+    code = code.strip().upper()[:20]
+    return render(
+        request, "staff_handover.html", user, code=code, match=find_by_code(db, code), pickups=pickups(db)
     )
 
 
@@ -102,11 +121,11 @@ def _get_match(db: DbSession, match_id: int, status: str) -> Match:
 
 def _confirmed(request: Request, db: DbSession, match: Match):
     """Onaydan sonra e-postanın gidip gitmediğini söyler."""
+    title, email = match.found_item.title, match.lost_report.email
     if was_sent(db, match, "match_confirmed"):
-        flash = f"{match.found_item.title} eşleştirildi, {match.lost_report.email} adresine e-posta gönderildi."
-    else:
-        flash = f"{match.found_item.title} eşleştirildi ama e-posta gönderilemedi. Aşağıdan yeniden deneyin."
-    return redirect(request, "/staff/matches", flash)
+        return redirect(request, "/staff/matches", f"{title} eşleştirildi, {email} adresine e-posta gönderildi.")
+    flash = f"{title} eşleştirildi ama e-posta gönderilemedi. Aşağıdan yeniden deneyin."
+    return redirect(request, "/staff/handover", flash)
 
 
 @router.post("/matches/{match_id}/confirm")
@@ -150,13 +169,21 @@ def match_undo(request: Request, match_id: int, user: Staff, db: DbSession):
 @router.post("/matches/{match_id}/mail")
 def match_mail(request: Request, match_id: int, user: Staff, db: DbSession):
     sent = resend_mail(db, _get_match(db, match_id, "confirmed"))
-    return redirect(request, "/staff/matches", "E-posta gönderildi." if sent else "E-posta yine gönderilemedi.")
+    return redirect(request, "/staff/handover", "E-posta gönderildi." if sent else "E-posta yine gönderilemedi.")
 
 
 @router.get("/found")
-def found_list(request: Request, user: Staff, db: DbSession, page: int = 1):
-    query = select(FoundItem).order_by(FoundItem.status.desc(), FoundItem.id.desc())
-    return render(request, "staff_found.html", user, **paginate(db, query, page))
+def found_list(
+    request: Request, user: Staff, db: DbSession, page: int = 1, status: str = "stored", category: str = ""
+):
+    counts = count_by_status(db, FoundItem)
+    query = filter_status(select(FoundItem), FoundItem, status)
+    if category in CATEGORIES:
+        query = query.where(FoundItem.category == category)
+    query = query.order_by(FoundItem.status.desc(), FoundItem.id.desc())
+    claimed = set(db.scalars(select(Match.found_item_id).where(Match.status == "confirmed")))
+    context = {"status": status, "category": category, "counts": counts, "claimed": claimed}
+    return render(request, "staff_found.html", user, **context, **paginate(db, query, page))
 
 
 @router.get("/found/new")
@@ -203,8 +230,9 @@ def found_create(
     item.image_path = save_image(image)
     db.add(item)
     db.commit()
-    background.add_task(process_found_item, item.id)
-    return redirect(request, "/staff/found", f"{item.title} kaydedildi. Açık ilanlarla karşılaştırılıyor.")
+    background.add_task(process_record, FoundItem, item.id)
+    flash = f"{item.title} kaydedildi, depo numarası {item.id:03}. Açık ilanlarla karşılaştırılıyor."
+    return redirect(request, "/staff/found", flash)
 
 
 @router.post("/found/{item_id}/returned")
@@ -213,14 +241,17 @@ def found_returned(request: Request, item_id: int, user: Staff, db: DbSession):
     if item is None:
         raise HTTPException(404, "Eşya bulunamadı.")
     mark_returned(db, item)
-    return redirect(request, "/staff/found", f"{item.title} teslim edildi olarak işaretlendi.")
+    claimed = any(m.status == "confirmed" for m in item.matches)
+    url = "/staff/handover" if claimed else "/staff/found"
+    return redirect(request, url, f"{item.title} teslim edildi olarak işaretlendi.")
 
 
 @router.get("/reports")
-def reports(request: Request, user: Staff, db: DbSession, page: int = 1):
-    query = select(LostReport).order_by(LostReport.status.desc(), LostReport.id.desc())
-    query = query.options(selectinload(LostReport.matches))
-    return render(request, "staff_reports.html", user, can_delete=can_delete, **paginate(db, query, page))
+def reports(request: Request, user: Staff, db: DbSession, page: int = 1, status: str = "open"):
+    query = filter_status(select(LostReport), LostReport, status)
+    query = query.order_by(LostReport.status.desc(), LostReport.id.desc()).options(selectinload(LostReport.matches))
+    context = {"status": status, "counts": count_by_status(db, LostReport), "can_delete": can_delete}
+    return render(request, "staff_reports.html", user, **context, **paginate(db, query, page))
 
 
 def _get_report(db: DbSession, report_id: int) -> LostReport:
@@ -241,7 +272,8 @@ def report_restore(request: Request, report_id: int, user: Staff, db: DbSession)
 def report_close(request: Request, report_id: int, user: Staff, db: DbSession):
     """İlanının adresini kaybeden kişi için görevli kapatır."""
     closed = close_report(db, _get_report(db, report_id))
-    return redirect(request, "/staff/reports", "İlan kapatıldı." if closed else "Bu ilan artık açık değil.")
+    flash = "İlan kapatıldı." if closed else "Bu ilan artık açık değil."
+    return redirect(request, "/staff/reports?status=closed", flash)
 
 
 @router.post("/reports/{report_id}/delete")
@@ -250,7 +282,7 @@ def report_delete(request: Request, report_id: int, user: Staff, db: DbSession):
     if not can_delete(report):
         raise HTTPException(409, "Yalnızca teslim edilmemiş, kapalı ilanlar silinebilir.")
     delete_report(db, report)
-    return redirect(request, "/staff/reports", "İlan silindi.")
+    return redirect(request, "/staff/reports?status=closed", "İlan silindi.")
 
 
 def _open_report(db: DbSession, report_id: int) -> LostReport:
@@ -266,6 +298,8 @@ def _show_results(
     """Sonuçlar; ilan seçili değilse eşleştirmek için açık ilanlar da listelenir."""
     if query is None:
         error = "Modeller hâlâ yükleniyor, birkaç dakika sonra yeniden deneyin."
+        if report and can_extract():  # ilan az önce verildi
+            error = "Bu ilanın fotoğrafı ve tarifi hâlâ inceleniyor, birkaç saniye sonra sayfayı yenileyin."
         return render(request, "search.html", user, 503, error=error, form=form, report=report)
     open_reports = select(LostReport).where(LostReport.status == "open").order_by(LostReport.id.desc())
     return render(

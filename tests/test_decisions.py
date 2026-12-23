@@ -42,8 +42,8 @@ def test_item_in_another_category_is_still_suggested(staff, db, outbox):
 
 def test_mail_result_is_told_to_staff(staff, outbox, monkeypatch):
     add_report(), add_item(staff)
-    page = staff.post("/staff/matches/1/confirm").text
-    assert "ali@example.com adresine e-posta gönderildi." in page and "E-posta gönderildi, " in page
+    assert "ali@example.com adresine e-posta gönderildi." in staff.post("/staff/matches/1/confirm").text
+    assert "E-posta gönderildi, bugün" in staff.get("/staff/handover").text
 
     monkeypatch.setattr(notify_service, "send_mail", lambda *_: 1 / 0)
     assert "ali@example.com adresine siz haber verin" in staff.post("/staff/matches/1/undo").text
@@ -74,11 +74,11 @@ def test_report_and_item_arriving_together_are_compared(staff, db, outbox, monke
     # model hazır değilken kaydedilsin, sonra ikisi aynı anda işlensin
     with monkeypatch.context() as m:
         m.setattr(service, "can_extract", lambda: False)
-        assert "birazdan yapılacak" in add_report().text
+        add_report()
         add_item(staff)
     monkeypatch.setattr(service, "get_extractor", SlowExtractor)
     jobs = [
-        threading.Thread(target=service.process_found_item, args=(1,)),
+        threading.Thread(target=service.process_record, args=(FoundItem, 1)),
         threading.Thread(target=service.process_pending),
     ]
     [j.start() for j in jobs], [j.join() for j in jobs]

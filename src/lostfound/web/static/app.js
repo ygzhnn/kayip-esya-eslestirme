@@ -39,23 +39,69 @@ if (from && to) {
   limit();
 }
 
+// ilan etiketi yazdıkça dolar
+const tag = document.querySelector("[data-tag]");
+if (tag) {
+  const form = tag.closest("form");
+  const fill = () => {
+    const data = new FormData(form);
+    for (const part of tag.querySelectorAll("[data-from]")) {
+      part.textContent = data.get(part.dataset.from)?.trim() || part.dataset.empty;
+    }
+    const chosen = form.querySelector("[name=category]:checked + svg use");
+    if (chosen) tag.querySelector("[data-tag-icon] use").setAttribute("href", chosen.getAttribute("href"));
+  };
+  form.addEventListener("input", fill);
+  fill();
+}
+
+// ilanın gizli adresini kopyala; pano yalnızca güvenli adreslerde var
+for (const button of document.querySelectorAll("[data-copy]")) {
+  button.hidden = !navigator.clipboard;
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(location.href);
+    button.querySelector("span").textContent = "Kopyalandı";
+  });
+}
+
 const lockButtons = (locked) => {
   for (const button of document.querySelectorAll("button")) button.disabled = locked;
 };
 
-// onay sorusu ve bekleme yazısı
+// onay sorusu: düğmesinde yapılacak iş yazar, kabul edilince form yeniden gönderilir
+const dialog = document.querySelector("dialog");
+let approved = null;
+const ask = (question, form, button) => {
+  const yes = dialog.querySelector("[value=evet]");
+  const danger = button.classList.contains("btn-stop");
+  dialog.querySelector("p").textContent = question;
+  yes.textContent = button.textContent.trim();
+  yes.classList.toggle("btn-main", !danger);
+  yes.classList.toggle("btn-stop", danger);
+  dialog.returnValue = "";
+  dialog.onclose = () => {
+    if (dialog.returnValue !== "evet") return;
+    approved = button;
+    form.requestSubmit(button);
+  };
+  dialog.showModal();
+};
+
 document.addEventListener("submit", (event) => {
   const form = event.target;
   const button = event.submitter;
+  if (form.method === "dialog") return;
   let question = button?.dataset.confirm || form.dataset.confirm;
-  const choice = form.querySelector("select");
-  if (question && choice) question += `\n\n${choice.selectedOptions[0].text}`;
-  if (question && !confirm(question)) {
+  if (question && approved !== button) {
     event.preventDefault();
+    const choice = form.querySelector("select");
+    if (choice) question += `\n\n${choice.selectedOptions[0].text}`;
+    ask(question, form, button);
     return;
   }
+  approved = null;
   if (button && form.dataset.busy) {
-    button.dataset.text = button.textContent;
+    button.dataset.idle = button.innerHTML;
     button.textContent = form.dataset.busy;
   }
   setTimeout(() => lockButtons(true)); // istek sürerken başka düğmeye basılmasın
@@ -64,5 +110,5 @@ document.addEventListener("submit", (event) => {
 // geri tuşuyla dönünce düğmeler kilitli kalmasın
 window.addEventListener("pageshow", () => {
   lockButtons(false);
-  for (const button of document.querySelectorAll("button[data-text]")) button.textContent = button.dataset.text;
+  for (const button of document.querySelectorAll("button[data-idle]")) button.innerHTML = button.dataset.idle;
 });
