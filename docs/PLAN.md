@@ -11,8 +11,7 @@ adaylardan birini eşleştirince ilan sahibine **e-posta** gider.
 
 | Konu | Karar |
 |---|---|
-| Teslim | Proje **Cuma 25 Aralık 2026**'da tamamen biter: çalışan demo ve README dahil |
-| Arayüz | Görsel olarak düzgün, sade bir web arayüzü. FastAPI + Jinja2 şablonları + Tailwind (önceden derlenmiş CSS, yazı tipleri de repoda); ayrı bir frontend projesi yok |
+| Arayüz | Görsel olarak düzgün, sade bir web arayüzü. FastAPI + Jinja2 şablonları + Tailwind (önceden derlenmiş CSS, yazı tipleri de repoda)
 | Bildirim | Görevli eşleştirince ilan sahibine otomatik e-posta (SMTP). Geliştirmede Mailpit, gerçekte Gmail SMTP |
 | Roller | **Görevli** e-posta + şifre ile giriş yapar (oturum çerezi). **İlan veren** hesap açmaz, yalnızca e-posta adresini yazar |
 | Güvenlik | İlan veren onaydan önce adayları, bulunan eşya fotoğraflarını ve aramayı göremez; sahte sahiplenmeyi önler |
